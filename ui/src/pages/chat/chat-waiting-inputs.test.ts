@@ -5,7 +5,8 @@ import { isSteerableQueuedMessage } from "./chat-queue.ts";
 import { projectChatInputs } from "./chat-waiting-inputs.ts";
 import { buildLocalUserMessage } from "./user-message-content.ts";
 
-type PendingInput = ChatPendingInputsPage["items"][number];
+type PendingInput = ChatPendingInputsPage["items"][number] &
+  Pick<ChatPendingInputsPage, "waitingFor">;
 
 function accepted(runId: string, fields: Partial<PendingInput> = {}): PendingInput {
   return {
