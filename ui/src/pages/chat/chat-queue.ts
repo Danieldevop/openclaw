@@ -35,6 +35,7 @@ export function isSteerableQueuedMessage(item: ChatQueueDisplayItem): boolean {
   }
   if (item.serverQueued) {
     return (
+      item.steerable === true &&
       item.waitingFor !== "automation" &&
       Boolean(item.pendingRunId) &&
       !item.cancelled &&

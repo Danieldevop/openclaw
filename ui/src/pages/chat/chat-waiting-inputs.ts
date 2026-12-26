@@ -22,6 +22,8 @@ type ChatInputProjectionSource = {
   pendingInputs?: readonly PendingInput[];
   runId?: string | null;
   activeRunIds?: readonly string[];
+  runActive?: boolean;
+  runFinishing?: boolean;
   initialTurnId?: string;
   cancelling?: ReadonlySet<string>;
 };
@@ -41,13 +43,18 @@ function stableFilter<T>(source: readonly T[], keep: (item: T) => boolean): T[] 
   return next;
 }
 
-type UnsavedTail = { runIds: readonly string[]; answered: ReadonlySet<string> };
+type UnsavedTail = {
+  runIds: readonly string[];
+  openers: ReadonlySet<string>;
+  answered: ReadonlySet<string>;
+};
 const unsavedTails = new WeakMap<readonly unknown[], UnsavedTail>();
 
 function readUnsavedTail(messages: readonly unknown[]): UnsavedTail {
   let tail = unsavedTails.get(messages);
   if (!tail) {
     const runIds: string[] = [];
+    const openers = new Set<string>();
     const answered = new Set<string>();
     let replied = false;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -72,26 +79,43 @@ function readUnsavedTail(messages: readonly unknown[]): UnsavedTail {
       if (
         identity.sendId &&
         !replied &&
-        !isPendingSendMessage(message) &&
+        !readPendingSendStatus(message)?.awaitingInjection &&
         !steerTargetRunId(message)
       ) {
         runIds.unshift(identity.sendId);
+        if (isPendingSendMessage(message)) {
+          openers.add(identity.sendId);
+        }
       }
     }
-    tail = { runIds, answered };
+    tail = { runIds, openers, answered };
     unsavedTails.set(messages, tail);
   }
   return tail;
 }
 
-function joinsActiveRun(item: ChatQueueItem): boolean {
-  return Boolean(item.waitingForInjection || item.displayTargetRunId || item.queueMode === "steer");
-}
-
 export function projectChatInputs(source: ChatInputProjectionSource) {
   const { activeRunIds = [] } = source;
   const currentRunId = source.runId ?? (activeRunIds.length === 1 ? activeRunIds[0] : undefined);
-  const { runIds: unsaved, answered } = readUnsavedTail(source.messages);
+  const { runIds: unsaved, openers, answered } = readUnsavedTail(source.messages);
+  const steersRun =
+    !source.runFinishing && Boolean(source.runActive || currentRunId || activeRunIds.length);
+  const joinsActiveRun = (item: ChatQueueItem) =>
+    Boolean(
+      item.waitingForInjection ||
+      item.displayTargetRunId ||
+      (item.queueMode === "steer" &&
+        item.displayTargetRunId === undefined &&
+        !item.sendAttempts &&
+        (steersRun || item.sendState === "failed")),
+    );
+  const opensTurn = (item: ChatQueueItem) => item.queueMode === "steer" && !joinsActiveRun(item);
+  const openingRunIds = new Set(openers);
+  for (const item of source.queue) {
+    if (item.sendRunId && opensTurn(item)) {
+      openingRunIds.add(item.sendRunId);
+    }
+  }
   const waitsForAnotherRun = (runId: string | null | undefined) =>
     currentRunId
       ? runId !== currentRunId
@@ -108,7 +132,12 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     if (input.state !== "queued" || !isRealUserInput(input.message) || isSaved(input.runId)) {
       continue;
     }
-    if (input.steerNow || input.queued || followUpWaits || waitsForAnotherRun(input.runId)) {
+    if (
+      input.steerNow ||
+      input.queued ||
+      (!(input.runId && openingRunIds.has(input.runId)) &&
+        (followUpWaits || waitsForAnotherRun(input.runId)))
+    ) {
       waitingIds.add(input.id);
       if (input.runId) {
         waitingRunIds.add(input.runId);
@@ -125,8 +154,10 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     }
     const runId = readSessionMessageIdentity(message)?.sendId;
     if (pending) {
+      const status = readPendingSendStatus(message);
       return (
-        readPendingSendStatus(message)?.state === "sending" &&
+        status?.state === "sending" &&
+        Boolean(status.awaitingInjection || (runId && waitingRunIds.has(runId))) &&
         !isCurrentRun(runId) &&
         !(runId && answered.has(runId))
       );
@@ -148,6 +179,7 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     const runId = item.sendRunId ?? item.pendingRunId;
     return (
       !isCurrentRun(runId) &&
+      !opensTurn(item) &&
       (joinsActiveRun(item) ||
         (item.sendState !== "failed" &&
           item.sendState !== "held" &&

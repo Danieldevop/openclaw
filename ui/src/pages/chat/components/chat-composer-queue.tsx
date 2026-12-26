@@ -1,3 +1,4 @@
+import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { For, createMemo, createUniqueId, onSettled } from "solid-js";
 import "../../../styles/chat/composer-queue-content.css";
 import { IconButton } from "../../../components/solid/icon-button.tsx";
@@ -318,6 +319,15 @@ export function renderChatQueueSolid(props: ChatQueueProps) {
   );
 }
 
+const QUEUED_MESSAGE_PREVIEW_CHARS = 60;
+
+function queuedMessagePreview(text: string): string {
+  const compact = text.replace(/\s+/gu, " ").trim();
+  return compact.length > QUEUED_MESSAGE_PREVIEW_CHARS
+    ? `${truncateUtf16Safe(compact, QUEUED_MESSAGE_PREVIEW_CHARS - 1)}…`
+    : compact;
+}
+
 function setDropTarget(event: DragEvent, active: boolean): void {
   const row = event.currentTarget;
   if (row instanceof HTMLElement) {
@@ -436,14 +446,18 @@ function ChatQueueItem(rowProps: {
   const editable = () =>
     Boolean(edit()?.onEdit) && isMovableChatQueueItem(item()) && !item().localCommandName;
   const canEdit = () => editable() && !edit()?.editingId;
+  const fileNames = () =>
+    item().attachments?.map(({ fileName, mimeType }) =>
+      mimeType.startsWith("image/") ? undefined : fileName,
+    ) ?? [];
   const text = () =>
-    item().text.trim() ||
-    describeChatQueueAttachmentLabels(
-      item().attachments?.map(({ fileName, mimeType }) =>
-        mimeType.startsWith("image/") ? undefined : fileName,
-      ) ?? [],
-      images()?.length,
-    );
+    item().text.trim() || describeChatQueueAttachmentLabels(fileNames(), images()?.length);
+  const attachmentSummary = () => {
+    const summary = item().attachments?.length
+      ? describeChatQueueAttachmentLabels(fileNames())
+      : item().attachmentSummary;
+    return summary === text() ? undefined : summary;
+  };
   const renderDeliveryAction = (
     action: "retry" | "steer",
     disabled = false,
@@ -459,7 +473,14 @@ function ChatQueueItem(rowProps: {
         type="button"
         disabled={disabled && !blockedReason}
         aria-disabled={disabled || blockedReason ? "true" : undefined}
-        aria-label={t(`chat.queue.${action}QueuedMessage`)}
+        aria-label={
+          action === "retry"
+            ? t("chat.attachments.retryFor", {
+                action: t("chat.queue.retryQueuedMessage"),
+                name: queuedMessagePreview(text()),
+              })
+            : t("chat.queue.steerQueuedMessage")
+        }
         onClick={() => {
           if (blockedReason) {
             return;
@@ -659,8 +680,8 @@ function ChatQueueItem(rowProps: {
         <span class="chat-queue__copy">
           <QueueMessageText raw={item().text} text={text()} mentions={item().mentions} />
           <span class="chat-queue__states">
-            {item().attachmentSummary && !previewUrl() ? (
-              <span class="chat-queue__state">{item().attachmentSummary}</span>
+            {attachmentSummary() ? (
+              <span class="chat-queue__state">{attachmentSummary()}</span>
             ) : null}
             {paused() ? (
               <span class="chat-queue__state">{t("chat.queue.states.paused")}</span>
@@ -739,7 +760,7 @@ function ChatQueueItem(rowProps: {
             </button>
           </>
         ) : null}
-        {busy() || editing() || (item().steering && !failed()) ? null : (
+        {busy() || editing() || (item().steering && !failed() && !reconnecting()) ? null : (
           <button
             class="chat-queue__remove"
             type="button"
@@ -752,6 +773,11 @@ function ChatQueueItem(rowProps: {
             }
             aria-busy={item().removing ? "true" : undefined}
             aria-label={t("chat.queue.removeQueuedMessage")}
+            title={
+              reconnecting() && item().sendAttempts
+                ? t("chat.queue.discardPendingMessage")
+                : undefined
+            }
             onClick={(event: MouseEvent) => {
               if (event.detail <= 1) {
                 rowProps.controls.onQueueRemove(item().id);

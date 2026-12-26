@@ -185,6 +185,7 @@ export type { ToolApprovalReview } from "../../../../src/shared/tool-approval-re
 
 export type ChatQueueDisplayItem = ChatQueueItem & {
   serverQueued?: true;
+  steerable?: true;
   steering?: true;
   settling?: true;
   attachmentSummary?: string;

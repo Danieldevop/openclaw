@@ -149,6 +149,63 @@ describe("chat composer steering queue", () => {
     expect(onQueueRemove).toHaveBeenCalledWith("reset");
   });
 
+  it("lets an unconfirmed steer be discarded only while it waits to reconnect", () => {
+    const onQueueRemove = vi.fn();
+    const steer = waiting("steer", 1, { queueMode: "steer", sendAttempts: 1 });
+    const props = {
+      queue: [],
+      displayQueue: [{ ...steer, steering: true as const }],
+      onQueueRemove,
+    };
+    const mounted = renderQueue({ ...props, connected: false });
+    const { container } = mounted;
+    expect(find(container, "remove")?.title).toBe(t("chat.queue.discardPendingMessage"));
+    find(container, "remove")?.click();
+    expect(onQueueRemove).toHaveBeenCalledWith("steer");
+    mounted.update({
+      ...props,
+      connected: true,
+      displayQueue: [{ ...steer, steering: true, sendState: "sending" }],
+    });
+    expect(find(container, "remove")).toBeNull();
+  });
+
+  it("names the message each Retry button sends again", () => {
+    const failed = { sendState: "failed", sendAttempts: 1, queueMode: "steer" } as const;
+    const { container } = renderQueue({
+      queue: [
+        waiting("a", 1, { ...failed, text: "Add a day trip" }),
+        waiting("b", 2, { ...failed, text: "Keep the budget low" }),
+      ],
+      onQueueRetry: vi.fn(),
+    });
+    expect(all(container, "retry").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Retry queued message Add a day trip",
+      "Retry queued message Keep the budget low",
+    ]);
+  });
+
+  it("shows attached file names beside the message text and image", () => {
+    const attachments = [
+      { id: "image", mimeType: "image/png", fileName: "hotel.png", previewUrl: "blob:hotel" },
+      { id: "pdf", mimeType: "application/pdf", fileName: "plan.pdf" },
+    ];
+    const { container } = renderQueue({
+      queue: [
+        waiting("both", 1, { text: "Review this", attachments }),
+        waiting("image", 2, { text: "Look", attachments: attachments.slice(0, 1) }),
+        waiting("file", 3, { text: "", attachments: attachments.slice(1) }),
+      ],
+    });
+    const rows = all(container, "item");
+    expect(rows.map((row) => [text(row, "text"), text(row, "state")])).toEqual([
+      ["Review this", "plan.pdf"],
+      ["Look", undefined],
+      ["plan.pdf", undefined],
+    ]);
+    expect(find(rows[0], "images")).not.toBeNull();
+  });
+
   it("renders one actionable steer control without a duplicate state badge", () => {
     const onQueueSteer = vi.fn();
     const { container } = renderQueue({

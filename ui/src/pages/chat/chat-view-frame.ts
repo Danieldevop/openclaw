@@ -301,6 +301,8 @@ export function createChatViewFrame(
       pendingInputs: displayedPendingInputs,
       runId,
       activeRunIds: selectedSession?.hasActiveRun ? selectedSession.activeRunIds : undefined,
+      runActive: props.runActive === true,
+      runFinishing: props.startupStatus?.phase === "finishing",
       initialTurnId: initialTurn?.id,
       cancelling: pendingInputs?.cancelling,
     });

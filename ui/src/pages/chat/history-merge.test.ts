@@ -544,11 +544,13 @@ it.each(["page", "receipt", "custody-first"] as const)(
       expect(admitChatSubmission(owner, undefined, delivered)).toBe(true);
       reconcileChatInputCustody(owner, { items: [{ ...input, queued: undefined }], total: 1 });
       expect(owner.chatMessages).toEqual([steeringMessage]);
-      reconcileChatInputCustody(
-        owner,
-        source === "page" ? { items: [input], total: 1 } : undefined,
-        source === "receipt" ? [{ runId: "initial-run", state: "pending", queued: true }] : [],
-      );
+      if (source === "receipt") {
+        reconcileChatInputCustody(owner, undefined, [
+          { runId: "initial-run", state: "pending", queued: true },
+        ]);
+        expect(owner.chatMessages).toEqual([steeringMessage]);
+      }
+      reconcileChatInputCustody(owner, { items: [input], total: 1 });
     }
     expect(delivered.pending).toBe(false);
     expect(delivered.message).toBe(steeringMessage);

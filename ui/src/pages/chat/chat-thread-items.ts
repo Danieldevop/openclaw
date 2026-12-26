@@ -296,6 +296,7 @@ export function readPendingSendStatus(
   message: unknown,
   presentation?: "footer",
 ): {
+  awaitingInjection?: true;
   reconciling?: true;
   error?: string;
   id: string;
@@ -327,6 +328,7 @@ export function readPendingSendStatus(
   return {
     id,
     state,
+    ...(metadata.awaitingInjection === true ? { awaitingInjection: true } : {}),
     ...(presentation === "footer" && metadata.reconciling === true ? { reconciling: true } : {}),
     ...(typeof metadata.error === "string" ? { error: metadata.error } : {}),
   };

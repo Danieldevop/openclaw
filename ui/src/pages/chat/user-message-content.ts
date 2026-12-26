@@ -146,6 +146,7 @@ export function buildLocalUserMessage(
             ...(pending.state ? { state: pending.state } : {}),
             ...(pending.error ? { error: pending.error } : {}),
             ...(pending.reconciling ? { reconciling: true } : {}),
+            ...(waiting ? { awaitingInjection: true } : {}),
           }
         : {}),
       ...(input.replyToId ? { replyToId: input.replyToId } : {}),

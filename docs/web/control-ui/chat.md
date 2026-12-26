@@ -540,10 +540,10 @@ YouTube cards work regardless of `gateway.controlUi.allowExternalEmbedUrls`. Wit
 ### Follow-ups while the agent is working
 
 - **Queue** waits until the reply ends. If you use Queue, a message you type while a [question](/tools/ask-user) from the current reply is open is sent as **Steer** instead.
-- **Steer** gives the agent your message after its current step. The message shows **Steering…** above the composer until the agent reads it.
+- **Steer** gives the agent your message after its current step. The message shows **Steering…** above the composer until it joins the conversation.
 
-Messages wait above the composer, in the order the agent will read them. Each one enters the
-conversation when the agent reads it, below the reply it waited for.
+Waiting messages stay above the composer, with steered messages first. A queued message joins the
+conversation when its turn starts. A steered message joins it once the transcript includes it.
 
 Choose the default in **Settings → Appearance → Chat → Follow-ups while the agent is
 working**. You can steer, edit, or reorder queued messages above the composer. With a **Can

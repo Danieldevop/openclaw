@@ -784,12 +784,7 @@ export function reconcileChatInputCustody(
   const listedRunIds = new Set(page?.items.map((input) => input.runId));
   const replacedRunIds = new Set(acceptedRunIds);
   for (const receipt of receipts) {
-    if (
-      receipt.state === "pending" &&
-      !receipt.cancelled &&
-      !receipt.queued &&
-      !listedRunIds.has(receipt.runId)
-    ) {
+    if (receipt.state === "pending" && !receipt.cancelled && !listedRunIds.has(receipt.runId)) {
       replacedRunIds.delete(receipt.runId);
     }
   }
@@ -803,7 +798,7 @@ export function reconcileChatInputCustody(
         .filter((input) => input.state !== "queued" || input.queued)
         .map((input) => input.runId),
       ...receipts
-        .filter((receipt) => receipt.state === "pending" && (receipt.cancelled || receipt.queued))
+        .filter((receipt) => receipt.state === "pending" && receipt.cancelled)
         .map((receipt) => receipt.runId),
     ].filter((runId) => typeof runId === "string"),
   );

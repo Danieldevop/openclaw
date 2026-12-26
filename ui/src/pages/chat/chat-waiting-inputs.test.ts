@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatPendingInputsPage } from "../../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import type { ChatQueueItem } from "../../lib/chat/chat-types.ts";
+import { isSteerableQueuedMessage } from "./chat-queue.ts";
 import { projectChatInputs } from "./chat-waiting-inputs.ts";
 import { buildLocalUserMessage } from "./user-message-content.ts";
 
@@ -89,8 +90,10 @@ describe("projectChatInputs", () => {
       createdAt: 5,
       runId: "steer",
       queueMode: "steer",
+      waitingForInjection: true,
       attachments: [
         { id: "photo", mimeType: "image/png", fileName: "hotel.png", previewUrl: "blob:hotel" },
+        { id: "pdf", mimeType: "application/pdf", fileName: "plan.pdf", previewUrl: "blob:plan" },
       ],
     });
     const source = { messages: [local], queue: [], runId: "current" };
@@ -111,7 +114,14 @@ describe("projectChatInputs", () => {
     expect(after.messages).toEqual([]);
     for (const { waiting } of [before, after]) {
       expect(waiting).toMatchObject([
-        { pendingRunId: "steer", steering: true, attachments: [{ previewUrl: "blob:hotel" }] },
+        {
+          pendingRunId: "steer",
+          steering: true,
+          attachments: [
+            { previewUrl: "blob:hotel" },
+            { fileName: "plan.pdf", mimeType: "application/pdf" },
+          ],
+        },
       ]);
     }
     expect(after.waiting[0]).toMatchObject({ serverQueued: true, sendNow: true });
@@ -119,7 +129,13 @@ describe("projectChatInputs", () => {
 
   it("keeps the order of two steers while the Gateway accepts the first", () => {
     const [first, second] = ["first", "second"].map((runId, index) =>
-      buildLocalUserMessage({ text: runId, createdAt: index, runId, queueMode: "steer" }),
+      buildLocalUserMessage({
+        text: runId,
+        createdAt: index,
+        runId,
+        queueMode: "steer",
+        waitingForInjection: true,
+      }),
     );
     const { waiting } = projectChatInputs({
       messages: [first, second],
@@ -217,7 +233,10 @@ describe("projectChatInputs", () => {
   ] satisfies [string, Partial<ChatQueueItem>][])(
     "keeps a steer in the strip while %s, even after its run ends",
     (_case, state) => {
-      for (const steer of [{ queueMode: "steer" }, { displayTargetRunId: "ended" }] as const) {
+      for (const steer of [
+        { queueMode: "steer", waitingForInjection: true, displayTargetRunId: null },
+        { displayTargetRunId: "ended" },
+      ] as const) {
         const item = queued("steer", { sendAttempts: 2, ...state, ...steer });
         const { waiting, queue } = projectChatInputs({ messages: [], queue: [item] });
         expect(waiting.map(({ id }) => id)).toEqual(["steer"]);
@@ -275,12 +294,72 @@ describe("projectChatInputs", () => {
     }
   });
 
+  it("keeps a steer that opens the next turn in the transcript as the previous reply finishes", () => {
+    const steer = { queueMode: "steer", sendSubmittedAtMs: 1 } as const;
+    const finishing = { activeRunIds: ["previous"], runActive: true, runFinishing: true };
+    const submitted = queued("next", { ...steer, sendState: "submitting" });
+    const sending = queued("next", {
+      ...steer,
+      sendState: "sending",
+      sendAttempts: 1,
+      displayTargetRunId: null,
+    });
+    for (const item of [submitted, sending]) {
+      const { waiting, queue } = projectChatInputs({ messages: [], queue: [item], ...finishing });
+      expect(waiting).toEqual([]);
+      expect(queue).toEqual([item]);
+    }
+    const delivered = buildLocalUserMessage({
+      text: "Text next",
+      createdAt: 20,
+      runId: "next",
+      queueMode: "steer",
+      displayTargetRunId: null,
+    });
+    const source = { messages: [delivered], queue: [], ...finishing };
+    expect(projectChatInputs(source).waiting).toEqual([]);
+    expect(projectChatInputs({ ...source, pendingInputs: [accepted("next")] }).waiting).toEqual([]);
+    const held = projectChatInputs({
+      ...source,
+      pendingInputs: [accepted("next", { queued: true })],
+    });
+    expect(held.messages).toEqual([]);
+    expect(held.waiting.map((row) => row.pendingRunId)).toEqual(["next"]);
+
+    const replayed = queued("next", { ...sending, sendState: "waiting-reconnect" });
+    expect(projectChatInputs({ messages: [], queue: [replayed], runId: "later" }).waiting).toEqual(
+      [],
+    );
+  });
+
+  it("offers Steer only for inputs the Gateway reports as queued", () => {
+    const { waiting } = projectChatInputs({
+      messages: [],
+      queue: [],
+      pendingInputs: [
+        accepted("queued", { queued: true }),
+        accepted("unclassified"),
+        accepted("returned", {
+          steerNow: { status: "blocked", tools: [] },
+          steerOutcome: { status: "queued", reason: "unavailable" },
+        }),
+      ],
+      runId: "current",
+    });
+    expect(waiting.map((row) => [row.pendingRunId, isSteerableQueuedMessage(row)])).toEqual([
+      ["queued", true],
+      ["unclassified", false],
+      ["returned", false],
+    ]);
+  });
+
   it("reuses the filtered transcript while only the reply changes", () => {
     const local = buildLocalUserMessage({
       text: "a",
       createdAt: 1,
       runId: "a",
       queueMode: "steer",
+      waitingForInjection: true,
     });
     const source = { messages: [persisted("b"), local], queue: [], runId: "current" };
     expect(projectChatInputs(source).messages).toBe(projectChatInputs(source).messages);

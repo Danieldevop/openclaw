@@ -3,12 +3,13 @@ import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import type { ChatPendingInputsPage } from "../../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import { readPersistedMediaFacts } from "../../../../src/media/media-facts.js";
 import { registerChatSystemNoticeEnglish } from "../../i18n/locales/en-chat-system-notice.ts";
-import type { ChatItem, ChatQueueDisplayItem } from "../../lib/chat/chat-types.ts";
+import type { ChatAttachment, ChatItem, ChatQueueDisplayItem } from "../../lib/chat/chat-types.ts";
 import { readChatThreadMessageIdentity } from "../../lib/chat/history-message-identity.ts";
 import { prepareChatMessageRender } from "../../lib/chat/message-display.ts";
 import { extractText } from "../../lib/chat/message-extract.ts";
 import { isRealUserInput, normalizeMessage } from "../../lib/chat/message-normalizer.ts";
-import { buildMessageItems, isPendingSendMessage } from "./chat-thread-item-identity.ts";
+import { buildMessageItems } from "./chat-thread-item-identity.ts";
+import { readPendingSendStatus } from "./chat-thread-items.ts";
 
 registerChatSystemNoticeEnglish();
 
@@ -88,6 +89,7 @@ export function preparePendingInputQueueItems(
       createdAt: input.acceptedAt,
       pendingRunId: input.runId,
       serverQueued: true,
+      steerable: input.queued && !input.steerNow ? true : undefined,
       steering: isSteeringPendingInput(input) ? true : undefined,
       settling: input.state === "queued" && !input.queued && !input.steerNow ? true : undefined,
       sendNow: input === sendable ? true : undefined,
@@ -120,9 +122,9 @@ export function prepareSentQueueItem(
     createdAt: normalizedMessage.timestamp,
     pendingRunId: runId,
     sendState: "sending",
-    steering: isPendingSendMessage(message) ? true : undefined,
+    steering: readPendingSendStatus(message)?.awaitingInjection,
     sender: normalizedMessage.sender ?? undefined,
-    attachments: normalizedMessage.content.flatMap((part) =>
+    attachments: normalizedMessage.content.flatMap<ChatAttachment>((part) =>
       part.type === "image"
         ? part.sources.map(({ url, fileName }, index) => ({
             id: `${runId}:${index}`,
@@ -130,7 +132,15 @@ export function prepareSentQueueItem(
             fileName,
             previewUrl: url,
           }))
-        : [],
+        : part.type === "attachment"
+          ? [
+              {
+                id: `${runId}:${part.attachment.label}`,
+                mimeType: part.attachment.mimeType ?? "application/octet-stream",
+                fileName: part.attachment.label,
+              },
+            ]
+          : [],
     ),
   };
 }
