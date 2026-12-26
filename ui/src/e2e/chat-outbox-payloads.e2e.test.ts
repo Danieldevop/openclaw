@@ -225,7 +225,7 @@ suite.define(() => {
       await waitForControlUiGatewayReady(page);
       await paneFor(page)
         .locator(".chat-queue__item", { hasText: message })
-        .getByRole("button", { name: "Retry queued message", exact: true })
+        .getByRole("button", { name: `Retry queued message ${message}` })
         .click();
       const sent = await gateway.waitForRequest("chat.send");
       expectAttachmentSend(sent.params, { message, idempotencyKey: original.sendRunId });

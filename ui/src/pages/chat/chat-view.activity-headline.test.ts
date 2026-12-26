@@ -283,6 +283,7 @@ it.each(["server", "session", "second session"])(
       const acknowledged = nativeMessage("user", correction.content, 3, {
         kind: "pending-send",
         state: "sending",
+        awaitingInjection: true,
         idempotencyKey: `${target}:user`,
       });
       draw([...prior, completed, acknowledged]);

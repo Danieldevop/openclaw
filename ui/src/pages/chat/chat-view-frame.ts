@@ -49,6 +49,7 @@ import { getTranscriptState, type ChatThreadProps } from "./components/chat-thre
 import type { ChatTranscript } from "./components/chat-transcript-controller.ts";
 import type { WidgetCommentEditorScope } from "./components/widget-comment-intent.ts";
 import { chatFailureRunId } from "./run-lifecycle.ts";
+import { readChatHistoryState } from "./session-message-cache.ts";
 import type { ProviderPolicyNotice } from "./tool-stream-contract.ts";
 import {
   workspaceResultConflictFromTranscript,
@@ -196,6 +197,16 @@ export function createChatViewFrame(
         ...pendingInputs.queuedInputs,
       ]
     : undefined;
+  const historyLoadState = props.historyState
+    ? getChatHistoryLoadState(props.historyState)
+    : undefined;
+  const savedInputs =
+    props.historyState &&
+    !pendingInputs &&
+    historyLoadState?.phase !== "committed" &&
+    props.messages.length > 0
+      ? readChatHistoryState(props.historyState, "")?.pendingInputs?.items
+      : undefined;
   const commentSourceBubbles = () => props.transcript.messageElements?.elements.values();
   const openSelectionComment = async (
     selection: ChatSelectionSource,
@@ -299,6 +310,7 @@ export function createChatViewFrame(
       messages: threadMessages(),
       queue,
       pendingInputs: displayedPendingInputs,
+      savedInputs,
       runId,
       activeRunIds: selectedSession?.hasActiveRun ? selectedSession.activeRunIds : undefined,
       runActive: props.runActive === true,
@@ -419,9 +431,6 @@ export function createChatViewFrame(
   } satisfies Partial<ChatThreadProps>);
   questionState.transcriptRenderContext.onAsyncQuestionSubmit = props.onAsyncQuestionSubmit;
   questionState.transcriptRenderContext.onAsyncQuestionDiscard = asyncQuestions.discard;
-  const historyLoadState = props.historyState
-    ? getChatHistoryLoadState(props.historyState)
-    : undefined;
   const historyFailed =
     historyLoadState?.phase === "failed" && historyLoadState.sessionKey === props.sessionKey;
   const transcriptEmpty = () =>

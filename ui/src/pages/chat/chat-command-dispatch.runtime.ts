@@ -46,6 +46,7 @@ import { chatOutboxConversationKey, readChatOutboxLane } from "./chat-outbox-sco
 import { getChatPendingInputs } from "./chat-pending-inputs.ts";
 import { updateQueuedMessage } from "./chat-queue.ts";
 import type { ChatHost } from "./chat-send-contract.ts";
+import { chatSendDisplayTarget } from "./chat-send-queue-state.ts";
 import {
   chatSendHoldReason,
   storedChatSendHoldReason,
@@ -164,6 +165,7 @@ export async function dispatchCapturedChatSlashCommand(
 
   const targetIsCurrent = () => !request?.signal.aborted && isCurrent();
   const submittedAt = Date.now();
+  const { waitingForInjection } = chatSendDisplayTarget(host, runId, name === "steer");
   let result: Awaited<ReturnType<typeof executeSlashCommand>>;
   try {
     const { executeSlashCommand } = await retryControlUiImport(
@@ -222,6 +224,7 @@ export async function dispatchCapturedChatSlashCommand(
         attachments,
         runId: pendingRunId,
         steerTargetRunId: requestOrder?.targetRunId,
+        waitingForInjection,
         queueMode: "steer",
         createdAt: submittedAt,
       },

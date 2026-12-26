@@ -57,6 +57,31 @@ describe("projectChatInputs", () => {
     },
   );
 
+  it("shows a saved input without confirming it or replacing what this browser holds", () => {
+    const savedInputs = [
+      accepted("waiting", { queued: true, waitingFor: "background" }),
+      accepted("steer", { steerNow: { status: "available", tools: [] } }),
+      accepted("unknown"),
+      accepted("failed", { queued: true }),
+      accepted("read", { queued: true }),
+    ];
+    const failed = queued("failed", { sendState: "failed" });
+    const shown = projectChatInputs({
+      messages: [persisted("read")],
+      queue: [failed],
+      savedInputs,
+    });
+    expect(shown.messages).toEqual([persisted("read")]);
+    const [first, second, ...local] = shown.waiting;
+    expect(local).toEqual([failed]);
+    expect([first?.pendingRunId, second?.pendingRunId]).toEqual(["steer", "waiting"]);
+    for (const row of [first!, second!]) {
+      expect(row).toMatchObject({ serverQueued: true, settling: true });
+      expect(row).toMatchObject({ steering: undefined, sendNow: undefined, waitingFor: undefined });
+      expect(isSteerableQueuedMessage(row)).toBe(false);
+    }
+  });
+
   it("shows an input in the transcript once its own turn is current", () => {
     const input = accepted("own");
     const source = { messages: [], queue: [], pendingInputs: [input] };

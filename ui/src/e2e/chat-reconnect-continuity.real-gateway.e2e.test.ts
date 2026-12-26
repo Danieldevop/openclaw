@@ -431,7 +431,7 @@ suite.define(() => {
             .toMatchObject([{ text: selected, sendAttempts: 0 }]);
           await page.reload();
           await waitForControlUiGatewayReady(page);
-          const retry = pane.getByRole("button", { name: "Retry queued message", exact: true });
+          const retry = pane.getByRole("button", { name: "Retry queued message" });
           await retry.waitFor();
           await capture("interrupted", retry);
           const original = provider.plan();

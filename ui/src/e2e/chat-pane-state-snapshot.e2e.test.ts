@@ -567,13 +567,15 @@ suite.define(() => {
         )
         .waitFor();
       await browserExpect(
-        queue.getByRole("button", { name: "Retry queued message", exact: true }),
+        queue.getByRole("button", { name: "Retry queued message Review this saved message" }),
       ).toBeVisible();
       expect(await gateway.getRequests("chat.send")).toHaveLength(0);
       expect(await readOutboxQueue(page)).toMatchObject([
         { id: "invalid-saved-destination", agentId: "other" },
       ]);
-      await queue.getByRole("button", { name: "Retry queued message", exact: true }).click();
+      await queue
+        .getByRole("button", { name: "Retry queued message Review this saved message" })
+        .click();
       // The invalid-destination retry settles before its first await. Cross the
       // click task's microtask checkpoint before checking the recorded non-send.
       await page.evaluate(

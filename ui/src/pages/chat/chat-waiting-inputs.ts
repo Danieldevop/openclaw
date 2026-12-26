@@ -20,6 +20,7 @@ type ChatInputProjectionSource = {
   messages: readonly unknown[];
   queue: readonly ChatQueueItem[];
   pendingInputs?: readonly PendingInput[];
+  savedInputs?: readonly PendingInput[];
   runId?: string | null;
   activeRunIds?: readonly string[];
   runActive?: boolean;
@@ -226,7 +227,27 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
       );
     }
   }
-  const rows = [...serverRows, ...localRowsByRun.values(), ...localRows];
+  const localRunIds = new Set(source.queue.map((item) => item.sendRunId ?? item.pendingRunId));
+  const savedRows = buildPendingInputQueueItems(
+    (source.savedInputs ?? []).filter(
+      (input) =>
+        input.state === "queued" &&
+        (input.queued || input.steerNow) &&
+        !localRunIds.has(input.runId) &&
+        !(input.runId && findChatSubmissionMessage(source.messages, input.runId, true)),
+    ),
+  )
+    .toSorted((left, right) => Number(right.steering ?? false) - Number(left.steering ?? false))
+    .map((row) => ({
+      ...row,
+      settling: true as const,
+      steerable: undefined,
+      steering: undefined,
+      sendNow: undefined,
+      waitingFor: undefined,
+      sendError: undefined,
+    }));
+  const rows = [...serverRows, ...savedRows, ...localRowsByRun.values(), ...localRows];
 
   return {
     messages: stableFilter(source.messages, (message) => !messageWaits(message)),

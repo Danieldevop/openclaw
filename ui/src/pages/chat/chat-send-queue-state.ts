@@ -55,7 +55,9 @@ import { hasDirectSessionRun, isChatBusy } from "./run-lifecycle.ts";
 registerChatMessageMetadataEnglish();
 
 export function chatSendDisplayTarget(
-  host: ChatHost,
+  host: Pick<ChatHost, "chatRunStartup"> &
+    Parameters<typeof hasDirectSessionRun>[0] &
+    Parameters<typeof chatProviderReviewRow>[0],
   runId: string | undefined,
   canJoinRun: boolean,
 ): Pick<ChatQueueItem, "displayTargetRunId" | "waitingForInjection"> {

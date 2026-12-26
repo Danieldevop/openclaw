@@ -514,7 +514,6 @@ suite.define(() => {
           await waitForControlUiGatewayReady(page);
           const retry = paneFor(page).getByRole("button", {
             name: "Retry queued message",
-            exact: true,
           });
           await retry.waitFor();
           await expectRequestCountStable(gateway, "chat.send", 0);
