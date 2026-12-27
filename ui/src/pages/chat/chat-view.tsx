@@ -530,7 +530,7 @@ function ChatContent(input: {
         announced.delete(key);
       } else if (
         !item.cancelled &&
-        !item.settling &&
+        !item.unconfirmed &&
         (item.serverQueued || item.sendState === "sending")
       ) {
         waiting.add(key);

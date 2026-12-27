@@ -188,6 +188,7 @@ export type ChatQueueDisplayItem = ChatQueueItem & {
   steerable?: true;
   steering?: true;
   settling?: true;
+  unconfirmed?: true;
   attachmentSummary?: string;
   sendNow?: true;
   waitingFor?: "automation" | "background";

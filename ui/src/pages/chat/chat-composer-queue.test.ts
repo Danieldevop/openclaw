@@ -345,6 +345,28 @@ describe("chat composer steering queue", () => {
   });
 });
 
+it("keeps an unconfirmed saved row out of a live queue until the Gateway confirms it", () => {
+  const local = waiting("local", 1);
+  const [confirmed] = buildPendingInputQueueItems([
+    { ...input, state: "queued" as const, queued: true as const },
+  ]);
+  const saved = { ...confirmed!, settling: true as const, unconfirmed: true as const };
+  const props = { queue: [local], onQueueRemove: vi.fn() };
+  const mounted = renderQueue({ ...props, displayQueue: [local] });
+  const queue = mounted.container.querySelector(".chat-queue")!;
+  const row = () => queue.querySelector(`[data-chat-queue-item="${saved.id}"]`)!;
+  const liveness = () => row().closest("[aria-live]")!.getAttribute("aria-live");
+
+  mounted.update({ ...props, displayQueue: [saved, local] });
+  const restored = row();
+  expect(liveness()).toBe("off");
+  expect(queue.getAttribute("aria-atomic")).toBe("false");
+
+  mounted.update({ ...props, displayQueue: [confirmed!, local] });
+  expect(row()).toBe(restored);
+  expect(liveness()).toBe("polite");
+});
+
 function renderQueue(
   options: Omit<QueueProps, "onQueueRemove"> & Partial<Pick<QueueProps, "onQueueRemove">>,
 ) {

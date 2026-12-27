@@ -224,7 +224,7 @@ export function renderChatQueueSolid(props: ChatQueueProps) {
   return (
     <>
       {visibleQueue().length > 0 ? (
-        <div class="chat-queue" role="status" aria-live="polite">
+        <div class="chat-queue" role="status" aria-live="polite" aria-atomic="false">
           {globalState()?.tone === "paused" ? (
             <div class="chat-queue__paused" data-chat-queue-global-state="paused">
               <span class="chat-queue__leading">
@@ -508,6 +508,7 @@ function ChatQueueItem(rowProps: {
         },
       ]}
       data-chat-queue-item={item().id}
+      aria-live={item().unconfirmed ? "off" : undefined}
       onClick={(event) => {
         const row = event.currentTarget;
         const target = event.target;

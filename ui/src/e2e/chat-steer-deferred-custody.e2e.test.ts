@@ -250,72 +250,90 @@ suite.define(() => {
   it("keeps a deferred steer in the queue through custody publication without another reply", () =>
     suite.withPage({ viewport: { width: 393, height: 852 } }, ({ page }) => verifyCustody(page)));
 
-  it("announces a restored waiting message only after the Gateway confirms it", () =>
-    suite.withPage({ serviceWorkers: "block" }, async ({ page }) => {
-      const sessionKey = "agent:main:main";
-      const startedAt = Date.now() - 1_000;
-      const text = "Keep the budget under 600 euros";
-      const sessionInfo = {
-        key: sessionKey,
-        sessionId: "session:" + sessionKey,
-        kind: "direct",
-        status: "running",
-        hasActiveRun: true,
-        activeRunIds: ["active-run"],
-        startedAt,
-      };
-      const history = {
-        ...prepareChatHistoryFixture([
-          { role: "user", content: "Plan a weekend in Lisbon", timestamp: startedAt },
-        ]),
-        sessionId: sessionInfo.sessionId,
-        sessionInfo,
-        inFlightRun: { runId: "active-run", text: "Planning.", startedAt },
-        stateRevision: { pendingInputs: "waiting-inputs" },
-        pendingInputs: {
-          total: 1,
-          queuedCount: 1,
-          items: [
-            {
-              id: "waiting-input",
-              runId: "waiting-run",
-              acceptedAt: startedAt + 1,
-              queued: true,
-              state: "queued",
-              message: { role: "user", content: text },
-            },
-          ],
-        },
-      };
-      const gateway = await installMockGateway(page, {
-        sessionKey,
-        authMethod: "trusted-proxy",
-        authMode: "trusted-proxy",
-        sessions: [sessionInfo],
-        historyMessages: history.messages,
-        deferredMethods: ["connect"],
-        methodResponses: { "chat.startup": history, "chat.history": history },
-      });
-      const row = page.locator(".chat-queue__item", { hasText: text });
-      const announcement = page.locator(".chat-delivery-announcement[aria-live='polite']");
-      await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
-      await gateway.waitForRequest("connect");
-      await gateway.resolveDeferred("connect");
-      await expectCount(row, 1);
-      await page.evaluate(() =>
-        Reflect.get(
-          document.querySelector(".chat-pane-cache__pane--active")!,
-          "sessionSnapshotStore",
-        ).flush(),
-      );
-      await page.reload();
-      await gateway.waitForRequest("connect");
-      await expectCount(row, 1);
-      expect(await announcement.textContent()).toBe("");
-      await gateway.resolveDeferred("connect");
-      await expect.poll(() => announcement.textContent()).toBe("Waiting to send");
-      await expectCount(row, 1);
-    }));
+  it.each([
+    ["queued", true],
+    ["not yet classified", undefined],
+  ] as const)(
+    "announces a restored waiting message only after the Gateway confirms it: %s",
+    (_case, queued) =>
+      suite.withPage({ serviceWorkers: "block" }, async ({ page }) => {
+        const sessionKey = "agent:main:main";
+        const startedAt = Date.now() - 1_000;
+        const text = "Keep the budget under 600 euros";
+        const sessionInfo = {
+          key: sessionKey,
+          sessionId: "session:" + sessionKey,
+          kind: "direct",
+          status: "running",
+          hasActiveRun: true,
+          activeRunIds: ["active-run"],
+          startedAt,
+        };
+        const history = {
+          ...prepareChatHistoryFixture([
+            { role: "user", content: "Plan a weekend in Lisbon", timestamp: startedAt },
+          ]),
+          sessionId: sessionInfo.sessionId,
+          sessionInfo,
+          inFlightRun: { runId: "active-run", text: "Planning.", startedAt },
+          stateRevision: { pendingInputs: "waiting-inputs" },
+          pendingInputs: {
+            total: 1,
+            queuedCount: 1,
+            items: [
+              {
+                id: "waiting-input",
+                runId: "waiting-run",
+                acceptedAt: startedAt + 1,
+                queued: true,
+                state: "queued",
+                message: { role: "user", content: text },
+              },
+            ],
+          },
+        };
+        const gateway = await installMockGateway(page, {
+          sessionKey,
+          authMethod: "trusted-proxy",
+          authMode: "trusted-proxy",
+          sessions: [sessionInfo],
+          historyMessages: history.messages,
+          deferredMethods: ["connect"],
+          methodResponses: { "chat.startup": history, "chat.history": history },
+        });
+        const row = page.locator(".chat-queue__item", { hasText: text });
+        const announcement = page.locator(".chat-delivery-announcement[aria-live='polite']");
+        const liveness = () =>
+          row.evaluate((node) => node.closest("[aria-live]")?.getAttribute("aria-live"));
+        await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
+        await gateway.waitForRequest("connect");
+        await gateway.resolveDeferred("connect");
+        await expectCount(row, 1);
+        await page.evaluate(() =>
+          Reflect.get(
+            document.querySelector(".chat-pane-cache__pane--active")!,
+            "sessionSnapshotStore",
+          ).flush(),
+        );
+        await page.reload();
+        await gateway.waitForRequest("connect");
+        await expectCount(row, 1);
+        expect(await announcement.textContent()).toBe("");
+        expect(await liveness()).toBe("off");
+        const [savedInput] = history.pendingInputs.items;
+        const confirmed = {
+          ...history,
+          stateRevision: { pendingInputs: "confirmed-inputs" },
+          pendingInputs: { ...history.pendingInputs, items: [{ ...savedInput, queued }] },
+        };
+        await gateway.setMethodResponse("chat.startup", confirmed);
+        await gateway.setMethodResponse("chat.history", confirmed);
+        await gateway.resolveDeferred("connect");
+        await expect.poll(() => announcement.textContent()).toBe("Waiting to send");
+        await expectCount(row, 1);
+        expect(await liveness()).toBe("polite");
+      }),
+  );
 
   it.each(["discard", "resend"] as const)(
     "recovers a steer whose connection drops before the Gateway answers: %s",

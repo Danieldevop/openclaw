@@ -102,7 +102,7 @@ describe("projectChatInputs", () => {
     expect(local).toEqual([failed]);
     expect([first?.pendingRunId, second?.pendingRunId]).toEqual(["steer", "waiting"]);
     for (const row of [first!, second!]) {
-      expect(row).toMatchObject({ serverQueued: true, settling: true });
+      expect(row).toMatchObject({ serverQueued: true, settling: true, unconfirmed: true });
       expect(row).toMatchObject({ steering: undefined, sendNow: undefined, waitingFor: undefined });
       expect(isSteerableQueuedMessage(row)).toBe(false);
     }

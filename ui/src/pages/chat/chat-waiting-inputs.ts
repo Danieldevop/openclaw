@@ -244,6 +244,7 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
   ).toSorted((left, right) => Number(right.steering ?? false) - Number(left.steering ?? false));
   for (const row of savedRows) {
     row.settling = true;
+    row.unconfirmed = true;
     row.steerable = undefined;
     row.steering = undefined;
     row.sendNow = undefined;
