@@ -250,6 +250,57 @@ suite.define(() => {
   it("keeps a deferred steer in the queue through custody publication without another reply", () =>
     suite.withPage({ viewport: { width: 393, height: 852 } }, ({ page }) => verifyCustody(page)));
 
+  it("shows a default steer only above the message box when the active run has no ID yet", () =>
+    suite.withPage({}, async ({ page }) => {
+      const sessionKey = "agent:main:main";
+      const startedAt = Date.now() - 1_000;
+      const sessionInfo = {
+        key: sessionKey,
+        sessionId: "session:" + sessionKey,
+        kind: "direct",
+        status: "running",
+        hasActiveRun: true,
+        startedAt,
+      };
+      const history = {
+        ...prepareChatHistoryFixture([
+          { role: "user", content: "Plan a weekend in Lisbon", timestamp: startedAt },
+        ]),
+        sessionId: sessionInfo.sessionId,
+        sessionInfo,
+      };
+      const gateway = await installMockGateway(page, {
+        sessionKey,
+        sessions: [sessionInfo],
+        historyMessages: history.messages,
+        methodResponses: { "chat.startup": history, "chat.history": history },
+      });
+      await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+      const text = "Keep the budget under 600 euros";
+      const places = await page.evaluateHandle((message) => {
+        const seen = new Set<string>();
+        new MutationObserver(() => {
+          for (const selector of [".chat-group.user", ".chat-queue__item"]) {
+            for (const node of document.querySelectorAll(selector)) {
+              if (node.textContent?.includes(message)) {
+                seen.add(selector);
+              }
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+        return seen;
+      }, text);
+      const composer = page.locator(".agent-chat__input textarea");
+      await composer.fill(text);
+      await gateway.deferNext("chat.send");
+      await composer.press("Enter");
+      const sent = await gateway.waitForRequest("chat.send");
+      expect(sent.params).not.toHaveProperty("queueMode");
+      await expectCount(page.locator(".chat-queue__item", { hasText: text }), 1);
+      expect(await places.evaluate((seen) => [...seen])).toEqual([".chat-queue__item"]);
+    }));
+
   it.each([
     ["queued", true],
     ["not yet classified", undefined],

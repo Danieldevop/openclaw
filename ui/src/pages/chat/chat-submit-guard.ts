@@ -13,6 +13,7 @@ import type { QueuedChatSendResult } from "./chat-outbox-drain.ts";
 import { chatOutboxOwner } from "./chat-outbox-owner.ts";
 import { readQueuedMessageById } from "./chat-queue.ts";
 import type { ChatHost } from "./chat-send-contract.ts";
+import { chatSendDisplayTarget } from "./chat-send-queue-state.ts";
 import { chatAttachmentDraftSignature } from "./composer-draft.ts";
 import { hasDirectSessionRun, isChatBusy } from "./run-lifecycle.ts";
 
@@ -69,10 +70,16 @@ export async function withChatSubmitHandoff(
         !hasDirectSessionRun(host) &&
         host.chatQueue.find((item) => item.sendState !== "failed" || item.localCommandName)?.id ===
           queued.id));
+  const target = chatSendDisplayTarget(
+    host,
+    queued.sendRunId,
+    options.allowActiveRunSend && (!queued.queueMode || queued.queueMode === "steer"),
+  );
   const submission =
     options.yieldToInput && host.connected && options.isCurrent()
       ? chatOutboxOwner(host).beginSubmission(host, queued.id, {
           inline: Boolean(startsImmediately),
+          target: target.waitingForInjection ? target : undefined,
           isCurrent: () => host.connected && options.isCurrent(),
         })
       : undefined;

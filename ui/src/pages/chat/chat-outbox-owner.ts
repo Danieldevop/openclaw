@@ -917,7 +917,11 @@ class ChatOutboxGatewayOwner {
   beginSubmission(
     host: Host,
     id: string,
-    options: { inline: boolean; isCurrent: () => boolean },
+    options: {
+      inline: boolean;
+      target?: Pick<ChatQueueItem, "displayTargetRunId" | "waitingForInjection">;
+      isCurrent: () => boolean;
+    },
   ): { release(): void } | undefined {
     const located = this.locate(host, id);
     if (
@@ -933,7 +937,9 @@ class ChatOutboxGatewayOwner {
     const key = storedChatOutboxScopeKey(located.scope);
     const entries = this.live.get(key) ?? new Map<string, LiveProjection>();
     const projection: LiveProjection = {
-      item: options.inline ? { ...located.item, sendState: "submitting" } : located.item,
+      item: options.inline
+        ? { ...located.item, ...options.target, sendState: "submitting" }
+        : located.item,
       owner: host,
       expectedDurableVersion: located.durable,
       submissionIsCurrent: options.isCurrent,
