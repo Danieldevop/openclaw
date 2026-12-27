@@ -111,12 +111,13 @@ suite.define(() => {
           );
           await page.goto(new URL("access", suite.server.baseUrl).href);
           const surface = page.locator(".ocid-access");
-          await surface.getByText("Chrome on Linux", { exact: true }).waitFor();
-          const section = surface.getByRole("heading", { name: "Waiting for your approval" });
+          const ownDevice = surface.getByRole("link", { name: /^Chrome on Linux/ });
+          await ownDevice.waitFor();
+          const section = surface.getByRole("heading", { name: "Waiting for you" });
           expect(await section.count()).toBe(0);
           // Someone reading further down keeps their place and their keyboard focus.
           await page.setViewportSize({ width: 400, height: 260 });
-          const kept = surface.getByRole("button").last();
+          const kept = surface.getByRole("link", { name: /^Something wrong/ });
           await kept.focus();
           await kept.scrollIntoViewIfNeeded();
           const top = async () => (await kept.boundingBox())!.y;
@@ -139,7 +140,7 @@ suite.define(() => {
               await surface.screenshot({ animations: "disabled" }),
             );
           }
-          await surface.getByRole("button", { name: "Review request" }).click();
+          await surface.getByRole("button", { name: "Review: A new device of yours" }).click();
           const dialog = page.getByRole("dialog", { name: "Approve another device" });
           await dialog.getByText(device.code).waitFor();
           const readsBeforeClosing = reads;
@@ -150,7 +151,7 @@ suite.define(() => {
           // The refresh after closing has to finish first, or the row already names the new request.
           await expect.poll(() => reads).toBeGreaterThan(readsBeforeClosing);
           pending = { ...device, operationId: "another-operation", code: "WXYZ-6789" };
-          await surface.getByRole("button", { name: "Review request" }).click();
+          await surface.getByRole("button", { name: "Review: A new device of yours" }).click();
           await dialog.getByText("That request has changed", { exact: false }).waitFor();
           expect(await dialog.getByText("WXYZ-6789").count()).toBe(0);
           await dialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -160,9 +161,7 @@ suite.define(() => {
             await gateway.emitGatewayEvent("openclawId.people.changed", {});
           }
           await section.waitFor({ state: "detached", timeout: 20_000 });
-          expect(await surface.getByText("Chrome on Linux", { exact: true }).isVisible()).toBe(
-            true,
-          );
+          expect(await ownDevice.isVisible()).toBe(true);
         },
       );
     },
