@@ -351,6 +351,7 @@ describe("projectChatInputs", () => {
   it.each([
     ["an explicit steer", "steer"],
     ["a default steer", undefined],
+    ["an interrupt", "interrupt"],
   ] as const)("keeps %s that opens the next turn in the transcript", (_case, queueMode) => {
     const steer = { queueMode, displayTargetRunId: null, sendSubmittedAtMs: 1 } as const;
     const finishing = { activeRunIds: ["previous"], runActive: true, runFinishing: true };
@@ -383,9 +384,12 @@ describe("projectChatInputs", () => {
     expect(held.waiting.map((row) => row.pendingRunId)).toEqual(["next"]);
 
     const replayed = queued("next", { ...sending, sendState: "waiting-reconnect" });
-    expect(projectChatInputs({ messages: [], queue: [replayed], runId: "later" }).waiting).toEqual(
-      [],
-    );
+    const upgraded = { ...replayed, displayTargetRunId: undefined };
+    for (const item of [replayed, upgraded]) {
+      expect(projectChatInputs({ messages: [], queue: [item], runId: "later" }).waiting).toEqual(
+        [],
+      );
+    }
   });
 
   it("offers Steer only for inputs the Gateway reports as queued", () => {

@@ -139,7 +139,9 @@ export function buildLocalUserMessage(
         : {}),
       ...(input.runId ? { idempotencyKey: `${input.runId}:user` } : {}),
       ...(target ? { steerTargetRunId: target } : {}),
-      ...(input.displayTargetRunId === null && !input.queueMode && !waiting
+      ...(input.displayTargetRunId === null &&
+      (!input.queueMode || input.queueMode === "interrupt") &&
+      !waiting
         ? { opensTurn: true }
         : {}),
       ...(pending

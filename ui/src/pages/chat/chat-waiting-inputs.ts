@@ -117,7 +117,11 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     );
   const opensTurn = (item: ChatQueueItem) =>
     !joinsActiveRun(item) &&
-    (item.queueMode === "steer" || (!item.queueMode && item.displayTargetRunId === null));
+    (item.queueMode === "steer" ||
+      item.queueMode === "interrupt" ||
+      (!item.queueMode &&
+        (item.displayTargetRunId === null ||
+          (item.displayTargetRunId === undefined && Boolean(item.sendAttempts)))));
   const openingRunIds = new Set(openers);
   for (const item of source.queue) {
     if (item.sendRunId && opensTurn(item)) {

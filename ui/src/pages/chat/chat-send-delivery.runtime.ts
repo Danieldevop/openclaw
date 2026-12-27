@@ -309,7 +309,7 @@ export async function sendPreparedChatQueueItem(
       const runId = prepared.sendRunId ?? generateUUID();
       const startedAt = Date.now();
       const requestStartedAtMs = performance.now();
-      const { displayTargetRunId, waitingForInjection } = prepared.sendAttempts
+      const { displayTargetRunId = null, waitingForInjection } = prepared.sendAttempts
         ? prepared
         : chatSendDisplayTarget(
             host,

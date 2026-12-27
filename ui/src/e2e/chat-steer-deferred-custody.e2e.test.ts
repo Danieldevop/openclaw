@@ -251,10 +251,14 @@ suite.define(() => {
     suite.withPage({ viewport: { width: 393, height: 852 } }, ({ page }) => verifyCustody(page)));
 
   it.each([
-    ["above the message box while the run has no ID yet", false, ".chat-queue__item"],
-    ["in the conversation when the previous turn is finishing", true, ".chat-group.user"],
-  ] as const)("shows a default steer only %s", (_case, finishing, place) =>
+    ["a default steer only above the message box while the run has no ID yet", "unnamed"],
+    ["a default steer only in the conversation when the previous turn is finishing", "finishing"],
+    ["an interrupt only in the conversation while the agent is replying", "interrupt"],
+  ] as const)("shows %s", (_case, mode) =>
     suite.withPage({}, async ({ page }) => {
+      const finishing = mode === "finishing";
+      const named = mode !== "unnamed";
+      const place = named ? ".chat-group.user" : ".chat-queue__item";
       const sessionKey = "agent:main:main";
       const startedAt = Date.now() - 1_000;
       const sessionInfo = {
@@ -263,7 +267,8 @@ suite.define(() => {
         kind: "direct",
         status: "running",
         hasActiveRun: true,
-        ...(finishing ? { activeRunIds: ["active-run"] } : {}),
+        ...(named ? { activeRunIds: ["active-run"] } : {}),
+        ...(mode === "interrupt" ? { queueMode: "interrupt" } : {}),
         startedAt,
       };
       const history = {
@@ -272,7 +277,7 @@ suite.define(() => {
         ]),
         sessionId: sessionInfo.sessionId,
         sessionInfo,
-        ...(finishing ? { inFlightRun: { runId: "active-run", text: "", startedAt } } : {}),
+        ...(named ? { inFlightRun: { runId: "active-run", text: "", startedAt } } : {}),
       };
       const gateway = await installMockGateway(page, {
         sessionKey,
@@ -314,15 +319,17 @@ suite.define(() => {
       await gateway.deferNext("chat.send");
       await composer.press("Enter");
       const sent = await gateway.waitForRequest("chat.send");
-      expect(sent.params).not.toHaveProperty("queueMode");
+      expect((sent.params as { queueMode?: string }).queueMode).toBe(
+        mode === "interrupt" ? "interrupt" : undefined,
+      );
       await expectCount(page.locator(place, { hasText: text }), 1);
-      if (finishing) {
+      if (named) {
         const { idempotencyKey } = sent.params as { idempotencyKey: string };
         await gateway.resolveDeferred("chat.send", { runId: idempotencyKey, status: "started" });
         const reply = "Your weekend plan is ready.";
         await gateway.emitGatewayEvent("chat", {
           sessionKey,
-          runId: "active-run",
+          runId: finishing ? "active-run" : idempotencyKey,
           state: "final",
           message: { role: "assistant", content: reply },
         });
