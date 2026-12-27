@@ -133,6 +133,9 @@ actor OutboxTransportState {
     var historyRequestCount = 0
     var heldSendGate: DeleteGate?
     var sendGate: OutboxTestGate?
+    var sendGatesByMessage: [String: OutboxTestGate] = [:]
+    var rejectedMessages: Set<String> = []
+    var startedMessages: [String] = []
     var historyGate: OutboxTestGate?
     var routeLeaseGate: OutboxTestGate?
     var collaborationLease: OpenClawChatCollaborationRouteLease?
@@ -222,6 +225,11 @@ actor OutboxTransportState {
         self.branchListCalls += 1
         self.resumeStateWaiters()
         return self.branchListingBehavior
+    }
+
+    func recordStart(_ message: String) {
+        self.startedMessages.append(message)
+        self.resumeStateWaiters()
     }
 
     func recordSend(
@@ -477,6 +485,8 @@ final class OutboxTestTransport: @unchecked Sendable, OpenClawChatTransport {
         if let expectedRoute, await state.routeGeneration != expectedRoute {
             throw OpenClawChatTransportSendError.notDispatched
         }
+        await self.state.recordStart(message)
+        await self.state.sendGatesByMessage[message]?.wait()
         await self.state.sendGate?.wait()
         if let gate = await state.heldSendGate {
             // One-shot: only the first send is held so tests can pin the
@@ -497,7 +507,8 @@ final class OutboxTestTransport: @unchecked Sendable, OpenClawChatTransport {
         if await self.state.sendFails {
             throw OutboxSendError()
         }
-        if await self.state.sendResponseErrors {
+        let isRejected = await self.state.rejectedMessages.contains(message)
+        if await self.state.sendResponseErrors || isRejected {
             throw GatewayResponseError(
                 method: "chat.send",
                 code: "INVALID_REQUEST",
@@ -768,7 +779,6 @@ actor ScriptedOutbox: OpenClawChatCommandOutbox {
     private var captured = DeleteGate()
     private var snapshotRelease = DeleteGate()
     private var shouldHoldNextLoad = false
-    private var shouldHoldLoadAfterFailure = false
     private let enqueueStarted = DeleteGate()
     private let recoveryAttempted = DeleteGate()
     private let canceled = DeleteGate()
@@ -832,12 +842,6 @@ actor ScriptedOutbox: OpenClawChatCommandOutbox {
     func releaseEnqueue() async {
         await self.enqueueRelease?.open()
         self.enqueueRelease = nil
-    }
-
-    func holdLoadAfterFailure() {
-        self.captured = DeleteGate()
-        self.snapshotRelease = DeleteGate()
-        self.shouldHoldLoadAfterFailure = true
     }
 
     func holdNextLoad() {
@@ -912,6 +916,10 @@ actor ScriptedOutbox: OpenClawChatCommandOutbox {
         await self.base.claimNextCommand()
     }
 
+    func claimNextCommand(in scopes: Set<OpenClawChatOutboxScope>?) async -> OpenClawChatOutboxCommand? {
+        await self.base.claimNextCommand(in: scopes)
+    }
+
     func markCommandQueued(
         id: String,
         attemptVersion: Int,
@@ -954,10 +962,6 @@ actor ScriptedOutbox: OpenClawChatCommandOutbox {
             attemptVersion: attemptVersion,
             retryCount: retryCount,
             lastError: lastError)
-        if result == .updated, self.shouldHoldLoadAfterFailure {
-            self.shouldHoldLoadAfterFailure = false
-            self.shouldHoldNextLoad = true
-        }
         return result
     }
 
@@ -3204,8 +3208,8 @@ struct ChatViewModelOutboxTests {
         await transport.goOnline()
         try await finishOutboxFlush(vm, at: sendGate)
         #expect(await store.loadCommands().isEmpty)
-        #expect(await transport.state.sentThinkingLevels == ["high", "off"])
-        #expect(await transport.state.sentSessionKeys == ["reasoning-session", "plain-session"])
+        let sent = await zip(transport.state.sentSessionKeys, transport.state.sentThinkingLevels)
+        #expect(Dictionary(uniqueKeysWithValues: sent) == ["reasoning-session": "high", "plain-session": "off"])
         _ = vm
     }
 
