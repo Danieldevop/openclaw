@@ -41,6 +41,7 @@ import { projectSessionMemberProfiles } from "../session-member-profile.js";
 import { createOpenClawIdAuthority } from "./authority.js";
 import { emptyRecord, readStoredClaw, writeStoredClaw } from "./claw-store.js";
 import { advance, type ClientRecoveryTrustSource } from "./client-recovery-operations.js";
+import { connectPeers } from "./connected-peers.test-support.js";
 import { createOpenClawIdConnectionAccess } from "./connection-identity.js";
 import { ownerScopeDigest } from "./live-authority-inventory.js";
 import type { MembershipActor } from "./live-membership.js";
@@ -412,4 +413,28 @@ it("tells only current owner devices when someone asks to join, is approved or i
   expect(current()).toBe(true);
   enabled = false;
   expect(current()).toBe(false);
+});
+
+it("keeps everyone connected while people are invited, approved, denied and given another role", async ({
+  state,
+}) => {
+  state.applyEnv();
+  const ownerPeer = peer();
+  const { authority, invite, change } = await setup(undefined, ownerPeer);
+  const first = await invite("writer");
+  await first.approve();
+  const peers = connectPeers(authority, { owner: ownerPeer, member: first.peerKey });
+  const everyone = ["owner", "member"];
+  const denied = await invite("reader");
+  expect(peers.connected()).toEqual(everyone);
+  await change({ action: "deny", inviteId: denied.inviteId });
+  expect(peers.connected()).toEqual(everyone);
+  await (await invite("writer")).approve();
+  expect(peers.connected()).toEqual(everyone);
+  await change({ action: "setRole", accountId, role: "reader" });
+  expect(peers.connected()).toEqual(everyone);
+  expect(everyone.every(peers.canReconnect)).toBe(true);
+  await change({ action: "removeMember", accountId });
+  expect(peers.connected()).toEqual(["owner"]);
+  expect(everyone.filter(peers.canReconnect)).toEqual(["owner"]);
 });

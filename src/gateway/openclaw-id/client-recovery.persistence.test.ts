@@ -2729,6 +2729,12 @@ it("requires live owner approval for the signed peer and reports success only af
     expect(await approve(false)).toMatchObject([false, undefined, expect.anything()]);
     expect(await approve(true)).toEqual([true, { ok: true }]);
     expect(incumbent.isCurrent()).toBe(true);
+    const committed = (await readStoredClaw())!;
+    expect(committed.client_trust).toMatchObject({
+      revision: 3,
+      delivery: { accepted: { checkpoint: { membershipRevision: 2 } } },
+    });
+    expect(clawOriginOfRecord(committed)).toBe("https://example.test");
     expect(await api.enrollment.approve(operationId, code, () => {})).toEqual({
       ok: false,
       refused: "no_matching_request",
@@ -2742,6 +2748,12 @@ it("requires live owner approval for the signed peer and reports success only af
     expect(incumbent.isCurrent()).toBe(true);
     expect(api.browserMembership()?.admitted).toEqual([peer(19), peer(20)]);
     expect((await readStoredClaw())?.client_trust?.notices).toHaveLength(1);
+    // Another copy of this claw takes over: its address no longer admits anyone here.
+    const connected = api.browserMembership()!;
+    f.release();
+    expect(connected.isCurrent()).toBe(false);
+    expect(connected.principal(peer(19))).toBeUndefined();
+    expect(api.browserMembership()).toBeNull();
   } finally {
     await service.stop();
   }

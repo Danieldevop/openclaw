@@ -1,4 +1,4 @@
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import vector from "../../../packages/openclaw-id-protocol/fixtures/v2/grant-publication.json" with { type: "json" };
 import {
   bytesToBase64url,
@@ -27,6 +27,7 @@ import { createOpenClawIdAuthority } from "./authority.js";
 import { emptyRecord, readStoredClaw, writeStoredClaw } from "./claw-store.js";
 import { advance } from "./client-recovery-operations.js";
 import type { V2Node } from "./client-trust.js";
+import { connectPeers } from "./connected-peers.test-support.js";
 import { createDeviceEnrollment } from "./device-enrollment.js";
 import { expireLivePeers } from "./live-activity.js";
 import {
@@ -457,7 +458,7 @@ for (const [name, replace, target] of [
   });
 }
 
-async function memberFixture() {
+async function memberFixture(replaced = true) {
   setRuntimeConfigSnapshot({
     gateway: {
       roles: {
@@ -470,8 +471,10 @@ async function memberFixture() {
   onTestFinished(() => clearRuntimeConfigSnapshot());
   const f = await fixture(true);
   await f.authority.load();
-  f.asMember();
-  await replaceThenApprove(f, f.memberKit, f.m2, "alice");
+  if (replaced) {
+    f.asMember();
+    await replaceThenApprove(f, f.memberKit, f.m2, "alice");
+  }
   const member = () =>
     f.authority.current()!.client_trust!.subjects.find((s) => s.registration.role === "member");
   const refusal = async () => {
@@ -533,4 +536,64 @@ it("stops a member's old kit once it is cleared or replaced, keeping the browser
   expect(await duringClear.complete()).toBe(false);
   expect(await f.refusal()).toEqual({ refusal: "no_recovery_kit" });
   expect(f.member()?.devices).toEqual(devices);
+});
+
+const everyone = ["a", "b", "c", "d", "m1", "m2", "m3", "m4"] as const;
+for (const [change, op, gone] of [
+  ["inviting a node", { action: "inviteNode", label: "Builder" }, []],
+  ["revoking an invitation", { action: "revokeInvite", inviteId: "D" }, []],
+  ["removing an owner device", { action: "removeDevice", peerKey: "b" }, ["b", "c"]],
+  ["removing a member's device", { action: "removeDevice", peerKey: "m2" }, ["m2", "m3"]],
+  ["removing a member", { action: "removeMember", accountId: "alice" }, ["m1", "m2", "m3", "m4"]],
+  ["turning off a member's kit", { action: "clearMemberKit", accountId: "alice" }, []],
+] as const) {
+  it(`ends only the removed connections when ${change}`, async ({ state }) => {
+    state.applyEnv();
+    const f = await memberFixture(false);
+    const peers = connectPeers(
+      f.authority,
+      Object.fromEntries(everyone.map((name) => [name, f[name].peerKey])),
+    );
+    expect(peers.connected()).toEqual(everyone);
+    await f.change(
+      { ...owner, peerKey: f.d.peerKey },
+      {
+        ...op,
+        ...(op.action === "removeDevice" ? { peerKey: f[op.peerKey].peerKey } : {}),
+        ...(op.action === "inviteNode" ? { expiresAtMs: Date.now() + 60_000 } : {}),
+      },
+    );
+    const removed: readonly string[] = gone;
+    expect(peers.connected()).toEqual(everyone.filter((name) => !removed.includes(name)));
+    for (const name of everyone) {
+      expect(peers.canReconnect(name), name).toBe(!removed.includes(name));
+    }
+  });
+}
+
+it("ends only the replaced or idle connections when a kit is used or a device expires", async ({
+  state,
+}) => {
+  state.applyEnv();
+  const f = await memberFixture(false);
+  const peers = connectPeers(
+    f.authority,
+    Object.fromEntries(everyone.map((name) => [name, f[name].peerKey])),
+  );
+  expect(await (await kitRequest(f, f.kit, f.b.peerKey)).complete()).toBe(true);
+  expect(peers.connected()).toEqual(everyone);
+  const hour = 60 * 60;
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(Date.now() + 3 * hour * 1000);
+  for (const name of everyone.filter((peer) => peer !== "a")) {
+    await f.authority.recordSeen(f[name].peerKey);
+  }
+  await f.authority.dropInactive({
+    ownerDeviceSeconds: 2 * hour,
+    memberPeerKeySeconds: 2 * hour,
+    nodeSeconds: 9 * hour,
+  });
+  expect(peers.connected()).toEqual(everyone.filter((name) => name !== "a"));
+  expect(peers.canReconnect("a")).toBe(false);
+  expect(peers.canReconnect("m1")).toBe(true);
 });
