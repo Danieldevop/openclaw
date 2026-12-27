@@ -175,10 +175,11 @@ describe("chat composer steering queue", () => {
 
   it("names the message each Retry button sends again", () => {
     const failed = { sendState: "failed", sendAttempts: 1, queueMode: "steer" } as const;
+    const opening = "Compare the train and flight options for the weekend in Lisbon and";
     const { container } = renderQueue({
       queue: [
-        waiting("a", 1, { ...failed, text: "Add a day trip" }),
-        waiting("b", 2, { ...failed, text: "Keep the budget low" }),
+        waiting("a", 1, { ...failed, text: `${opening} pick the cheapest` }),
+        waiting("b", 2, { ...failed, text: `${opening}\npick the fastest` }),
         ...(
           [
             ["Review this", "application/pdf", "plan.pdf"],
@@ -197,8 +198,8 @@ describe("chat composer steering queue", () => {
       onQueueRetry: vi.fn(),
     });
     expect(all(container, "retry").map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Retry queued message Add a day trip",
-      "Retry queued message Keep the budget low",
+      `Retry queued message ${opening} pick the cheapest`,
+      `Retry queued message ${opening} pick the fastest`,
       "Retry queued message Review this, plan.pdf",
       "Retry queued message Review this, hotel.png",
       "Retry queued message Review this, map.png",

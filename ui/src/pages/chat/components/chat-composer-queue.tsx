@@ -1,4 +1,3 @@
-import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { For, createMemo, createUniqueId, onSettled } from "solid-js";
 import "../../../styles/chat/composer-queue-content.css";
 import { IconButton } from "../../../components/solid/icon-button.tsx";
@@ -319,15 +318,6 @@ export function renderChatQueueSolid(props: ChatQueueProps) {
   );
 }
 
-const QUEUED_MESSAGE_PREVIEW_CHARS = 60;
-
-function queuedMessagePreview(text: string): string {
-  const compact = text.replace(/\s+/gu, " ").trim();
-  return compact.length > QUEUED_MESSAGE_PREVIEW_CHARS
-    ? `${truncateUtf16Safe(compact, QUEUED_MESSAGE_PREVIEW_CHARS - 1)}…`
-    : compact;
-}
-
 function setDropTarget(event: DragEvent, active: boolean): void {
   const row = event.currentTarget;
   if (row instanceof HTMLElement) {
@@ -482,7 +472,7 @@ function ChatQueueItem(rowProps: {
           action === "retry"
             ? t("chat.attachments.retryFor", {
                 action: t("chat.queue.retryQueuedMessage"),
-                name: [queuedMessagePreview(item().text), attachmentNames()]
+                name: [item().text.replace(/\s+/gu, " ").trim(), attachmentNames()]
                   .filter(Boolean)
                   .join(", "),
               })

@@ -528,7 +528,11 @@ function ChatContent(input: {
       const key = item.sendRunId ?? item.pendingRunId ?? item.id;
       if (item.sendState === "failed" || item.sendState === "held") {
         announced.delete(key);
-      } else if (!item.cancelled && (item.serverQueued || item.sendState === "sending")) {
+      } else if (
+        !item.cancelled &&
+        !item.settling &&
+        (item.serverQueued || item.sendState === "sending")
+      ) {
         waiting.add(key);
       }
     }
