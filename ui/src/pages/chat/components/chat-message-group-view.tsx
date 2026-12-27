@@ -589,7 +589,6 @@ function FramedMessageGroup(props: {
                   />
                 ) : undefined}
                 <SenderIdentity frame={frame()} />
-                {}
                 <Show
                   when={frame().sendStatus?.id}
                   keyed
