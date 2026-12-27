@@ -119,13 +119,27 @@ async function verifyCustody(page: Page) {
   await expectCount(queued, 1);
   await expectCount(bubble, 0);
   expect(await announced.jsonValue()).toEqual(["Waiting to send"]);
-  await composer.fill("Check the desktop app too");
+  const followUp = "Check the desktop app too";
+  await composer.fill(followUp);
   const sends = (await gateway.getRequests("chat.send")).length;
+  await gateway.deferNext("chat.send");
   await composer.press("Control+Enter");
   const second = await gateway.waitForRequest("chat.send", { after: sends });
   expect(second.params).toMatchObject({ queueMode: "steer" });
   await expectCount(page.locator(".chat-queue__item"), 2);
   await expect.poll(() => announced.jsonValue()).toEqual(["Waiting to send", "Waiting to send"]);
+  await composer.fill("And the tablet");
+  await gateway.rejectDeferred("chat.send");
+  const failed = page.locator(".chat-queue__item", { hasText: followUp });
+  await failed.getByRole("button", { name: /^Retry/ }).click();
+  const retried = await gateway.waitForRequest("chat.send", { after: sends + 1 });
+  expect(retried.params).toMatchObject({
+    idempotencyKey: (second.params as { idempotencyKey: string }).idempotencyKey,
+  });
+  await expect
+    .poll(() => announced.jsonValue())
+    .toEqual(["Waiting to send", "Waiting to send", "Waiting to send"]);
+  await composer.fill("");
   await expectVisible(stop);
 }
 

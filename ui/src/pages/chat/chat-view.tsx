@@ -522,17 +522,19 @@ function ChatContent(input: {
     announced: ReadonlySet<string>;
     shown: readonly string[];
   }>((previous) => {
-    const waiting = new Set(
-      frame().displayQueue.flatMap((item) =>
-        !item.cancelled && (item.serverQueued || item.sendState === "sending")
-          ? [item.sendRunId ?? item.pendingRunId ?? item.id]
-          : [],
-      ),
-    );
-    const announced = previous?.announced ?? new Set<string>();
+    const announced = new Set(previous?.announced);
+    const waiting = new Set<string>();
+    for (const item of frame().displayQueue) {
+      const key = item.sendRunId ?? item.pendingRunId ?? item.id;
+      if (item.sendState === "failed" || item.sendState === "held") {
+        announced.delete(key);
+      } else if (!item.cancelled && (item.serverQueued || item.sendState === "sending")) {
+        waiting.add(key);
+      }
+    }
     const added = [...waiting].filter((key) => !announced.has(key));
     return {
-      announced: added.length ? new Set([...announced, ...added]) : announced,
+      announced: new Set([...announced, ...added]),
       shown: [...(previous?.shown ?? []).filter((key) => waiting.has(key)), ...added],
     };
   });
