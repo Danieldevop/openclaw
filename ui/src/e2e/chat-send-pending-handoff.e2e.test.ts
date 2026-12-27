@@ -344,7 +344,7 @@ suite.define(() => {
           expect.arrayContaining([
             expect.objectContaining({
               role: "user",
-              metadata: { idempotencyKey: `${runId}:user` },
+              metadata: { idempotencyKey: `${runId}:user`, opensTurn: true },
             }),
             expect.objectContaining({ role: "assistant", fallback: expect.any(Object) }),
           ]),
@@ -357,7 +357,7 @@ suite.define(() => {
         const pendingAssistant = before.find(
           (message) => message.role === "assistant" && message.fallback,
         );
-        expect(pendingUser?.metadata).toEqual({ idempotencyKey: `${runId}:user` });
+        expect(pendingUser?.metadata).toEqual({ idempotencyKey: `${runId}:user`, opensTurn: true });
         expect(pendingAssistant?.metadata).toBeUndefined();
         expect(before.indexOf(pendingAssistant!)).toBe(before.indexOf(pendingUser!) + 1);
         await waitForChatScrollIdle(page);
