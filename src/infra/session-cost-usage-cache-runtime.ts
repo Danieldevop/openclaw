@@ -306,6 +306,7 @@ async function loadAggregateCostUsageSummary(
         ...target,
         agentDir: prepared.agentDir,
         onMissingTranscripts: losses.record,
+        onUnreadableTranscripts: losses.record,
         onBusyContinuation: (sessionFiles) =>
           requestCostUsageCacheRefresh({ ...target, sessionFiles }),
       }).catch(losses.handleMissing);
@@ -355,7 +356,7 @@ export async function runUsageReportAfterRefresh<
     const wholeActor =
       result.kind === "summary" &&
       !result.staleSessionFiles.length &&
-      (result.summary.cacheStatus?.staleFiles ?? 0) > 0;
+      (result.summary.cacheStatus?.staleFiles ?? 0) > missing.size;
     if (!wholeActor && !result.staleSessionFiles.length && !result.invalidRows.length) {
       return undefined;
     }
@@ -388,9 +389,14 @@ export async function runUsageReportAfterRefresh<
   if (first.staleSessionFiles.length) {
     await flushPendingUsageCostRefresh(prepared, record, first.staleSessionFiles, remaining());
   } else if (params.publicationDeadline !== undefined && refresh.completion) {
-    const failure = await waitForUsageCostPublication(refresh.completion, remaining(), signal);
-    if (failure) {
-      handleMissing(failure.error);
+    refresh.lossReaders.add(record);
+    try {
+      const failure = await waitForUsageCostPublication(refresh.completion, remaining(), signal);
+      if (failure) {
+        handleMissing(failure.error);
+      }
+    } finally {
+      refresh.lossReaders.delete(record);
     }
   } else {
     return first;
@@ -906,6 +912,9 @@ async function runQueuedUsageCostRefresh(
             onMissingTranscripts: (files) => {
               missing.push(...files.filter((file) => !state.pendingSessionFiles.has(file)));
               state.fullRefreshRequested = true;
+            },
+            onUnreadableTranscripts: (files) => {
+              missing.push(...files);
             },
             onRemaining: (files) => {
               for (const { sessionFile, rollupId } of files) {
