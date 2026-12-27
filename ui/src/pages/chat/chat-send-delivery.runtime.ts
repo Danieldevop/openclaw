@@ -358,6 +358,28 @@ export async function sendPreparedChatQueueItem(
           },
           "complete",
         );
+      const deliveryKey = chatOutboxDeliveryKey(host, scope, runId);
+      const withdrawSteer = () => {
+        const latest = host.client && host.chatSubmissions.readDelivered(deliveryKey, host.client);
+        if (latest && latest !== steerSubmission) {
+          return;
+        }
+        if (steerSubmission) {
+          steerSubmission.pending = false;
+        }
+        if (prepared.queueMode === "steer" && isVisible()) {
+          reduceChatSessionProjection(
+            host,
+            { type: "sendFailed", runId },
+            {
+              scope: readChatSessionProjectionScope(host, {
+                sessionKey: route,
+                agentId: prepared.agentId,
+              }),
+            },
+          );
+        }
+      };
       const finishSending = beginChatSending(host, matchesSelection, scope);
       if (isVisible()) {
         if (!host.chatRunId) {
@@ -399,7 +421,7 @@ export async function sendPreparedChatQueueItem(
           if (projectedMessage) {
             steerSubmission = host.chatSubmissions.retain({
               kind: "delivered",
-              deliveryKey: chatOutboxDeliveryKey(host, scope, runId),
+              deliveryKey,
               requestOrder: reserveSteerOrder(host),
               owner: host.client!,
               sessionKey: route,
@@ -466,6 +488,7 @@ export async function sendPreparedChatQueueItem(
             storageMode === "durable" &&
             !options?.retryAbortedAttempt
           ) {
+            withdrawSteer();
             return setState("waiting-reconnect") ? "pending" : storageFailed();
           }
           const error = formatTerminalChatSendAckError(ack, "chat");
@@ -654,6 +677,7 @@ export async function sendPreparedChatQueueItem(
         return retirement === "retained" ? "pending" : "sent";
       } catch (err) {
         if (!requestConnectionIsCurrent()) {
+          withdrawSteer();
           return "pending";
         }
         if (options?.retryAbortedAttempt) {
@@ -673,21 +697,7 @@ export async function sendPreparedChatQueueItem(
           }
           return "failed";
         }
-        if (steerSubmission) {
-          steerSubmission.pending = false;
-        }
-        if (prepared.queueMode === "steer" && isVisible()) {
-          reduceChatSessionProjection(
-            host,
-            { type: "sendFailed", runId },
-            {
-              scope: readChatSessionProjectionScope(host, {
-                sessionKey: route,
-                agentId: prepared.agentId,
-              }),
-            },
-          );
-        }
+        withdrawSteer();
         const restriction =
           err instanceof GatewayRequestError && isAgentRuntimeRestrictionErrorDetails(err.details)
             ? err.details

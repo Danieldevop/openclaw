@@ -202,6 +202,7 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
       return row?.pendingRunId ? [[row.pendingRunId, row] as const] : [];
     }),
   );
+  const sentOrder = new Map([...localRowsByRun.keys()].map((runId, index) => [runId, index]));
   const serverRows = buildPendingInputQueueItems(
     [
       ...waitingInputs,
@@ -245,7 +246,15 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     row.waitingFor = undefined;
     row.sendError = undefined;
   }
-  const rows = [...serverRows, ...savedRows, ...localRowsByRun.values(), ...localRows];
+  const rows = [...serverRows, ...savedRows];
+  for (const [runId, row] of localRowsByRun) {
+    const sent = sentOrder.get(runId)!;
+    const later = rows.findIndex(
+      ({ pendingRunId }) => pendingRunId && (sentOrder.get(pendingRunId) ?? -1) > sent,
+    );
+    rows.splice(later < 0 ? rows.length : later, 0, row);
+  }
+  rows.push(...localRows);
 
   return {
     messages: stableFilter(source.messages, (message) => !messageWaits(message)),

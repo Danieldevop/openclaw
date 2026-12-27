@@ -153,27 +153,30 @@ describe("projectChatInputs", () => {
     expect(after.waiting[0]).toMatchObject({ serverQueued: true, sendNow: true });
   });
 
-  it("keeps the order of two steers while the Gateway accepts the first", () => {
-    const [first, second] = ["first", "second"].map((runId, index) =>
-      buildLocalUserMessage({
-        text: runId,
-        createdAt: index,
-        runId,
-        queueMode: "steer",
-        waitingForInjection: true,
-      }),
-    );
-    const { waiting } = projectChatInputs({
-      messages: [first, second],
-      queue: [],
-      pendingInputs: [accepted("first")],
-      runId: "current",
-    });
-    expect(waiting).toMatchObject([
-      { pendingRunId: "first", steering: true },
-      { pendingRunId: "second", steering: true },
-    ]);
-  });
+  it.each(["first", "second"])(
+    "keeps the order of two steers once the Gateway lists the %s",
+    (listed) => {
+      const [first, second] = ["first", "second"].map((runId, index) =>
+        buildLocalUserMessage({
+          text: runId,
+          createdAt: index,
+          runId,
+          queueMode: "steer",
+          waitingForInjection: true,
+        }),
+      );
+      const { waiting } = projectChatInputs({
+        messages: [first, second],
+        queue: [],
+        pendingInputs: [accepted(listed)],
+        runId: "current",
+      });
+      expect(waiting).toMatchObject([
+        { pendingRunId: "first", steering: true },
+        { pendingRunId: "second", steering: true },
+      ]);
+    },
+  );
 
   it.each([
     ["queued again", { queued: true }],

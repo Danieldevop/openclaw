@@ -477,7 +477,9 @@ function ChatQueueItem(rowProps: {
           action === "retry"
             ? t("chat.attachments.retryFor", {
                 action: t("chat.queue.retryQueuedMessage"),
-                name: queuedMessagePreview(text()),
+                name: [queuedMessagePreview(text()), attachmentSummary()]
+                  .filter(Boolean)
+                  .join(", "),
               })
             : t("chat.queue.steerQueuedMessage")
         }

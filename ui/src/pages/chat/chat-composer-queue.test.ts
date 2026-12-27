@@ -176,12 +176,21 @@ describe("chat composer steering queue", () => {
       queue: [
         waiting("a", 1, { ...failed, text: "Add a day trip" }),
         waiting("b", 2, { ...failed, text: "Keep the budget low" }),
+        ...["plan.pdf", "costs.pdf"].map((fileName, index) =>
+          waiting(fileName, 3 + index, {
+            ...failed,
+            text: "Review this",
+            attachments: [{ id: fileName, mimeType: "application/pdf", fileName }],
+          }),
+        ),
       ],
       onQueueRetry: vi.fn(),
     });
     expect(all(container, "retry").map((button) => button.getAttribute("aria-label"))).toEqual([
       "Retry queued message Add a day trip",
       "Retry queued message Keep the budget low",
+      "Retry queued message Review this, plan.pdf",
+      "Retry queued message Review this, costs.pdf",
     ]);
   });
 

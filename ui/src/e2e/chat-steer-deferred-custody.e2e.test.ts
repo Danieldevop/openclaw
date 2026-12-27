@@ -1,6 +1,11 @@
 import type { Page } from "playwright";
+import { expect as expectBrowser } from "playwright/test";
 import { expect, it } from "vitest";
 import { prepareChatHistoryFixture } from "../test-helpers/chat-activity-fixtures.ts";
+import {
+  waitForControlUiGatewayReady,
+  waitForControlUiGatewayReconnecting,
+} from "../test-helpers/control-ui-e2e-readiness.ts";
 import { controlUiSessionUrl, installMockGateway } from "../test-helpers/control-ui-e2e.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
 import { expectCount, expectVisible } from "./sidebar-assertions.test-support.ts";
@@ -204,4 +209,72 @@ suite.define(() => {
 
   it("keeps a deferred steer in the queue through custody publication without another reply", () =>
     suite.withPage({ viewport: { width: 393, height: 852 } }, ({ page }) => verifyCustody(page)));
+
+  it.each(["discard", "resend"] as const)(
+    "recovers a steer whose connection drops before the Gateway answers: %s",
+    (outcome) =>
+      suite.withPage({}, async ({ page }) => {
+        const sessionKey = "agent:main:main";
+        const runId = "active-run";
+        const startedAt = Date.now();
+        const sessionInfo = {
+          key: sessionKey,
+          sessionId: "session:" + sessionKey,
+          kind: "direct",
+          hasActiveRun: true,
+          activeRunIds: [runId],
+          status: "running",
+          startedAt,
+        };
+        const gateway = await installMockGateway(page, {
+          sessionKey,
+          sessionInfo,
+          historyMessages: [
+            {
+              role: "user",
+              content: "Plan a weekend in Lisbon",
+              timestamp: startedAt,
+              __openclaw: { id: "original", seq: 1, idempotencyKey: runId + ":user" },
+            },
+          ],
+          inFlightRun: { runId, text: "Planning.", startedAt },
+        });
+        await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
+        await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+        const composer = page.locator(".agent-chat__input textarea");
+        const correction = "Keep the budget under 600 euros";
+        await composer.fill(correction);
+        await gateway.deferNext("chat.send");
+        await composer.press("Control+Enter");
+        const sent = await gateway.waitForRequest("chat.send");
+        expect(sent.params).toMatchObject({ queueMode: "steer" });
+        const row = page.locator(".chat-queue__item", { hasText: correction });
+        await expectCount(row, 1);
+
+        await gateway.setOnline(false);
+        await waitForControlUiGatewayReconnecting(page);
+        await expectCount(row, 1);
+        const remove = row.getByRole("button", { name: "Remove queued message", exact: true });
+        await expectBrowser(remove).toBeEnabled();
+        if (outcome === "discard") {
+          await remove.click();
+          await expectCount(row, 0);
+          await expectCount(page.locator(".chat-group.user", { hasText: correction }), 0);
+        }
+        const sends = (await gateway.getRequests("chat.send")).length;
+        await gateway.setOnline(true);
+        await waitForControlUiGatewayReady(page);
+        if (outcome === "discard") {
+          await gateway.waitForRequest("chat.history", { after: 1 });
+          await expectCount(row, 0);
+          expect(await gateway.getRequests("chat.send")).toHaveLength(sends);
+        } else {
+          const resent = await gateway.waitForRequest("chat.send", { after: sends });
+          expect(resent.params).toMatchObject({
+            idempotencyKey: (sent.params as { idempotencyKey: string }).idempotencyKey,
+          });
+          await expectCount(row, 1);
+        }
+      }),
+  );
 });
