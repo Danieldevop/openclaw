@@ -183,10 +183,10 @@ describe("chat composer steering queue", () => {
             ["Review this", "image/png", "map.png"],
             ["", "image/png", "beach.png"],
           ] as const
-        ).map(([text, mimeType, fileName], index) =>
+        ).map(([message, mimeType, fileName], index) =>
           waiting(fileName, 3 + index, {
             ...failed,
-            text,
+            text: message,
             attachments: [{ id: fileName, mimeType, fileName, previewUrl: "blob:" + fileName }],
           }),
         ),
