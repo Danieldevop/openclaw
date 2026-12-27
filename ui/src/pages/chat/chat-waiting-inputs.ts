@@ -236,17 +236,15 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
         !localRunIds.has(input.runId) &&
         !(input.runId && findChatSubmissionMessage(source.messages, input.runId, true)),
     ),
-  )
-    .toSorted((left, right) => Number(right.steering ?? false) - Number(left.steering ?? false))
-    .map((row) => ({
-      ...row,
-      settling: true as const,
-      steerable: undefined,
-      steering: undefined,
-      sendNow: undefined,
-      waitingFor: undefined,
-      sendError: undefined,
-    }));
+  ).toSorted((left, right) => Number(right.steering ?? false) - Number(left.steering ?? false));
+  for (const row of savedRows) {
+    row.settling = true;
+    row.steerable = undefined;
+    row.steering = undefined;
+    row.sendNow = undefined;
+    row.waitingFor = undefined;
+    row.sendError = undefined;
+  }
   const rows = [...serverRows, ...savedRows, ...localRowsByRun.values(), ...localRows];
 
   return {
