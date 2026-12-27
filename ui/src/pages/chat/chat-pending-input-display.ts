@@ -71,8 +71,7 @@ export function preparePendingInputQueueItems(
     .filter(
       (input) =>
         (input.state === "queued" ||
-          (input.state === "cancelled" && input.endCause === "revoked")) &&
-        input.runId &&
+          (input.state === "cancelled" && input.endCause === "revoked" && input.runId)) &&
         isRealUserInput(input.message),
     )
     .toSorted((left, right) => left.acceptedAt - right.acceptedAt);

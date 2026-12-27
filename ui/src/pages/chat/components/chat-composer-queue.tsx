@@ -452,6 +452,11 @@ function ChatQueueItem(rowProps: {
     ) ?? [];
   const text = () =>
     item().text.trim() || describeChatQueueAttachmentLabels(fileNames(), images()?.length);
+  const attachmentNames = () =>
+    describeChatQueueAttachmentLabels(
+      item().attachments?.map(({ fileName }) => fileName) ?? [],
+      images()?.length,
+    );
   const attachmentSummary = () => {
     const summary = item().attachments?.length
       ? describeChatQueueAttachmentLabels(fileNames())
@@ -477,7 +482,7 @@ function ChatQueueItem(rowProps: {
           action === "retry"
             ? t("chat.attachments.retryFor", {
                 action: t("chat.queue.retryQueuedMessage"),
-                name: [queuedMessagePreview(text()), attachmentSummary()]
+                name: [queuedMessagePreview(item().text), attachmentNames()]
                   .filter(Boolean)
                   .join(", "),
               })

@@ -176,11 +176,18 @@ describe("chat composer steering queue", () => {
       queue: [
         waiting("a", 1, { ...failed, text: "Add a day trip" }),
         waiting("b", 2, { ...failed, text: "Keep the budget low" }),
-        ...["plan.pdf", "costs.pdf"].map((fileName, index) =>
+        ...(
+          [
+            ["Review this", "application/pdf", "plan.pdf"],
+            ["Review this", "image/png", "hotel.png"],
+            ["Review this", "image/png", "map.png"],
+            ["", "image/png", "beach.png"],
+          ] as const
+        ).map(([text, mimeType, fileName], index) =>
           waiting(fileName, 3 + index, {
             ...failed,
-            text: "Review this",
-            attachments: [{ id: fileName, mimeType: "application/pdf", fileName }],
+            text,
+            attachments: [{ id: fileName, mimeType, fileName, previewUrl: "blob:" + fileName }],
           }),
         ),
       ],
@@ -190,7 +197,9 @@ describe("chat composer steering queue", () => {
       "Retry queued message Add a day trip",
       "Retry queued message Keep the budget low",
       "Retry queued message Review this, plan.pdf",
-      "Retry queued message Review this, costs.pdf",
+      "Retry queued message Review this, hotel.png",
+      "Retry queued message Review this, map.png",
+      "Retry queued message beach.png",
     ]);
   });
 
