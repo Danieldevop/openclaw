@@ -562,7 +562,7 @@ export function AddDevice(props: { page: AccessModel }) {
                 {address()}
               </strong>
             </li>
-            <li>{roleText("addStepSignIn")}</li>
+            <li>{roleText(props.page.owner() ? "addStepSignIn" : "addStepSignInMember")}</li>
             <li>{roleText("addStepApprove")}</li>
           </ol>
           <div class="access-action__buttons">

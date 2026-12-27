@@ -227,7 +227,9 @@ const enAccess = {
     roleBadName: "Can’t be used because of its name",
     addPhone: "A phone or computer you use",
     addStepOpen: "Open this address on the new device.",
-    addStepSignIn: "Sign in with the same OpenClaw ID, and choose Use another of my devices.",
+    addStepSignIn: "Choose Approve with a code instead, and sign in with the same OpenClaw ID.",
+    addStepSignInMember:
+      "Choose Approve with a code instead, sign in with the same OpenClaw ID, then choose Use another of my devices.",
     addStepApprove: "Approve it here when it asks.",
     addressQr: "QR code for {address}",
     checkForDevice: "Check for a device",

@@ -24,7 +24,10 @@ export function PersonGlyph(props: { name: string; large?: boolean; invited?: bo
         "access-person",
         { "access-person--large": props.large, "access-person--invited": props.invited },
       ]}
-      data-tone={[...props.name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4}
+      data-tone={
+        Array.from(props.name, (char) => char.charCodeAt(0)).reduce((sum, code) => sum + code, 0) %
+        4
+      }
     >
       <Avatar name={props.name} />
     </span>

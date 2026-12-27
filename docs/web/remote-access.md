@@ -31,7 +31,7 @@ While this page is open, new join requests appear here and not in a separate win
 
 1. Next to **Your devices**, choose **Add**.
 2. On the new device, open the address shown, or scan the QR code.
-3. Sign in with the same OpenClaw ID and choose **Use another of my devices**.
+3. Choose **Approve with a code instead** and sign in with the same OpenClaw ID. If it asks who should approve, choose **Use another of my devices**.
 4. Approve it here.
 
 Owners can also add a computer that runs tools for the claw. You aren't signed in on that computer. See [Nodes](/nodes).

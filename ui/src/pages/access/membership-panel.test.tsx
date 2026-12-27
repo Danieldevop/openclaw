@@ -107,14 +107,14 @@ function setup(member = false, params: AccessParams = {}) {
   };
   const mutate = vi.fn(async (_params: unknown): Promise<unknown> => ({ ok: true }));
   const list = vi.fn(async () => structuredClone(inventory));
-  request.mockImplementation(async (method: string, params?: { action?: string }) => {
+  request.mockImplementation(async (method: string, change?: { action?: string }) => {
     if (method === "openclawId.status") {
       return summary;
     }
     if (method !== "openclawId.membership") {
       throw new Error("Unexpected request");
     }
-    return params?.action === "list" ? list() : mutate(params);
+    return change?.action === "list" ? list() : mutate(change);
   });
   return { ...harness, ...mountRouted(host, params), inventory, mutate, list };
 }
@@ -182,6 +182,19 @@ it("offers both service commands for a v2 node invitation", async () => {
     expect(document.body.textContent).toContain(`npx -y 'openclaw@1.2.3' ${suffix}`),
   );
   expect(document.body.textContent).toContain(`openclaw ${suffix}`);
+  expect(document.body.textContent).toMatch(/expires in \d+:\d\d\./);
+});
+
+it.each([
+  ["an owner", false, "Choose Approve with a code instead, and sign in with the same OpenClaw ID."],
+  [
+    "a member",
+    true,
+    "Choose Approve with a code instead, sign in with the same OpenClaw ID, then choose Use another of my devices.",
+  ],
+])("tells %s which choices the new device will show", async (_who, member, step) => {
+  const { container } = setup(member, { view: "add" });
+  await waitForSolid(() => expect(container.textContent).toContain(step));
 });
 
 it("keeps a created node invitation's link when the refresh after creation fails", async () => {
