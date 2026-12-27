@@ -4,8 +4,10 @@ import { createDeferred } from "../../../../test/helpers/promise.js";
 import type { GatewayBrowserClient } from "../../api/gateway.ts";
 import { createApplicationTheme } from "../../app/bootstrap-theme.ts";
 import { createGatewayStoreTestStore } from "../../app/gateway-store.test-support.ts";
+import { createGatewayHarness } from "../../app/overlays-access.test-support.ts";
 import { loadSettings, patchSettings } from "../../app/settings.ts";
 import { t } from "../../i18n/index.ts";
+import { createTestGatewayClient } from "../../test-helpers/gateway-client.ts";
 import { waitForSolid } from "../../test-helpers/solid-settle.ts";
 import {
   createComposerContainer,
@@ -14,6 +16,7 @@ import {
   resetComposerFixture,
   renderComposerInto,
 } from "./chat-composer.test-support.ts";
+import { getChatComposerState as composer } from "./components/chat-composer-state.ts";
 import { installChatComposerPickerDismissal } from "./components/chat-picker-overlay.ts";
 import * as realtimeTalkInput from "./talk/input.ts";
 
@@ -375,6 +378,109 @@ it.each([
       await waitForSolid(() => expect(talkButton()).not.toBeNull());
       talkButton()?.click();
       await waitForSolid(() => expect(toggle).toHaveBeenCalledOnce());
+    }
+  },
+);
+
+function scopedVoice() {
+  discover.mockResolvedValue(emptyDevices);
+  const { request } = catalogClient(true, true);
+  const client = createTestGatewayClient(request);
+  const auth = { role: "operator", scopes: ["operator.admin"], recoveryScope: "first" };
+  vi.spyOn(client, "auth", "get").mockReturnValue(auth);
+  const { gateway, emitEvent: emit, update } = createGatewayHarness(client);
+  const change = (agentId: string) => emit("chat.metadata.changed", { agentId, authChanged: true });
+  const props = { gatewayClient: client, sessionKey: "agent:main:test", contextGateway: gateway };
+  const focus = () => Promise.resolve(window.dispatchEvent(new Event("focus")));
+  return { props, request, change, listen: vi.spyOn(gateway, "subscribeEvents"), focus, update };
+}
+
+type Picker = Awaited<ReturnType<typeof mountPicker>>;
+async function reconnect(v: Picker, update?: ReturnType<typeof scopedVoice>["update"]) {
+  for (const connected of [false, true]) {
+    update?.({ phase: connected ? "connected" : "reconnecting" });
+    v.props.connected = update ? v.props.contextGateway?.snapshot.phase === "connected" : connected;
+    v.draw();
+    await expectEventually(() => v.props.connected, connected);
+  }
+}
+
+it.each(["submitting", "waiting-reconnect"] as const)("defers voice on %s", async (sendState) => {
+  const { props, focus, request, change, update } = scopedVoice();
+  const v = await mountPicker({ ...props, draft: "Ready to send" });
+  const item = { id: "first", text: v.props.draft, createdAt: 1 };
+  v.props.onSend = () => {
+    v.props.draft = "";
+    v.props.sessionKey = sendState === "submitting" ? props.sessionKey : "agent:next:queued";
+    v.props.queue = [{ ...item, sessionKey: v.props.sessionKey, sendState }];
+    v.draw();
+  };
+  change("main");
+  await Promise.all([focus(), reconnect(v, update)]);
+  await focus();
+  expect(request).not.toHaveBeenCalled();
+  await v.open();
+  await focus();
+  expect(request.mock.calls.map(([method]) => method)).toEqual(["talk.catalog", "talk.config"]);
+  await v.escape();
+  change(sendState === "submitting" ? "main" : "other");
+  button(v.root, t("chat.runControls.sendMessage")).click();
+  await expectEventually(() => v.props.draft, "");
+  await focus();
+  expect(v.all(".chat-send-btn--talk-idle")).toHaveLength(0);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it.each(["event", "reconnect", "media", "media-cli", "failed"])(
+  "refreshes idle Talk on %s",
+  async (via) => {
+    const { props, request, change, focus, listen, update } = scopedVoice();
+    const pending = createDeferred<Awaited<ReturnType<typeof request>>>();
+    request.mockReturnValueOnce(pending.promise);
+    const v = await mountPicker(props);
+    for (let i = 0; i < 17; i++) {
+      change("main");
+    }
+    pending.resolve(await catalogClient(false, false).request("talk.catalog"));
+    const waveform = () => v.all(`button[aria-label="${copy("realtimeTalkCapability")}"]`).length;
+    const check = (wave: number, calls: number) =>
+      expectEventually(() => [waveform(), request.mock.calls.length], [wave, calls]);
+    await check(1, 4);
+    expect(listen).toHaveBeenCalledOnce();
+    change("other");
+    await Promise.all([focus(), focus()]);
+    await check(1, 4);
+    const split = via === "event" || via === "failed" ? undefined : true;
+    if (via === "failed") {
+      v.props.queue = [
+        { id: "failed", text: "Retained message", createdAt: 1, sendState: "failed" },
+      ];
+    }
+    for (const ready of [false, true]) {
+      request.mockImplementation(catalogClient(ready, ready, split).request);
+      await (via === "event" ? change("main") : reconnect(v, update));
+      await Promise.all([focus(), focus()]);
+      await check(Number(ready), ready ? 8 : 6);
+    }
+    const ready = catalogClient(true, true, split).request;
+    request.mockImplementationOnce(ready).mockRejectedValueOnce(new Error("Offline"));
+    await v.open();
+    await v.escape();
+    expect(waveform()).toBe(1);
+    expect(await composer(v.props.paneId).microphonePicker?.readDictationReady()).toBe(true);
+    expect(request).toHaveBeenCalledTimes(10);
+    const cold = via.startsWith("media")
+      ? {
+          ready: false,
+          source: "media-understanding",
+          providers: via === "media" ? [{ id: "voice", configured: false }] : [],
+        }
+      : { ready: false, activeProvider: "voice", providers: [] };
+    const mode = split ? "transcription" : "realtime";
+    request.mockResolvedValueOnce(Object.assign(await ready("talk.catalog"), { [mode]: cold }));
+    for (const available of [false, true]) {
+      await focus();
+      await check(Number(available), available ? 14 : 12);
     }
   },
 );
