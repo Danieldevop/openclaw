@@ -6,6 +6,7 @@ import {
   type MemberRole,
   type PublicKeyText,
 } from "../../../../packages/openclaw-id-protocol/src/index.ts";
+import { SettingsLoadingSkeleton } from "../../components/solid/settings-ui.tsx";
 import {
   readMembership,
   usesMembership,
@@ -17,7 +18,7 @@ import type { AccessParams } from "./access-location.ts";
 import { roleText } from "./access-text.ts";
 import type { QuickjsSwitch } from "./code-mode-role-notice.tsx";
 import { quickjsExecutorPatch } from "./code-mode-switch.ts";
-import { readPendingDevice, type PendingDevice } from "./device-request.tsx";
+import { readPendingDevice, type PendingDevice } from "./device-request.ts";
 import { InviteForm } from "./invite-form.tsx";
 import {
   createInvite,
@@ -376,15 +377,22 @@ export function PeoplePage(props: { host: AccessHost; params?: AccessParams }) {
       : undefined;
 
   return (
-    <section class="ocid-access">
-      <header class="ocid-access__header">
-        <h1 class="plugin-page-title">Remote access</h1>
-        <p class="ocid-access__hint">
-          Who can reach this claw from other devices through OpenClaw ID. Devices paired with this
-          Gateway are in Settings → Devices.
-        </p>
-      </header>
+    <section class={["ocid-access", { "ocid-access--split": Boolean(latest(state)?.inventory) }]}>
+      <Show when={!latest(state)?.inventory}>
+        <header class="ocid-access__header">
+          <h1 class="plugin-page-title">Remote access</h1>
+          <Show when={latest(state)}>
+            <p class="ocid-access__hint">
+              Who can reach this claw from other devices through OpenClaw ID. Devices paired with
+              this Gateway are in Settings → Devices.
+            </p>
+          </Show>
+        </header>
+      </Show>
       <OperationError error={latest(readError)} page />
+      <Show when={!latest(state) && !latest(readError)}>
+        <SettingsLoadingSkeleton label={roleText("loading")} rows={5} />
+      </Show>
       <Show when={latest(state)?.inventory ? null : latest(state)}>
         {(current) => (
           <Show
@@ -571,6 +579,11 @@ export function PeoplePage(props: { host: AccessHost; params?: AccessParams }) {
               params={props.params}
               host={host()}
               motion={motion}
+              local={latest(state)?.channel === "local_operator"}
+              reachable={
+                latest(state)?.channel === "tunnel" ||
+                latest(state)?.status.tunnel?.relayOnline !== false
+              }
               sandboxSetup={sandboxSetup}
               refresh={refreshMembership}
             />
