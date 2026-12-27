@@ -250,7 +250,10 @@ suite.define(() => {
   it("keeps a deferred steer in the queue through custody publication without another reply", () =>
     suite.withPage({ viewport: { width: 393, height: 852 } }, ({ page }) => verifyCustody(page)));
 
-  it("shows a default steer only above the message box when the active run has no ID yet", () =>
+  it.each([
+    ["above the message box while the run has no ID yet", false, ".chat-queue__item"],
+    ["in the conversation when the previous turn is finishing", true, ".chat-group.user"],
+  ] as const)("shows a default steer only %s", (_case, finishing, place) =>
     suite.withPage({}, async ({ page }) => {
       const sessionKey = "agent:main:main";
       const startedAt = Date.now() - 1_000;
@@ -260,6 +263,7 @@ suite.define(() => {
         kind: "direct",
         status: "running",
         hasActiveRun: true,
+        ...(finishing ? { activeRunIds: ["active-run"] } : {}),
         startedAt,
       };
       const history = {
@@ -268,6 +272,7 @@ suite.define(() => {
         ]),
         sessionId: sessionInfo.sessionId,
         sessionInfo,
+        ...(finishing ? { inFlightRun: { runId: "active-run", text: "", startedAt } } : {}),
       };
       const gateway = await installMockGateway(page, {
         sessionKey,
@@ -277,6 +282,19 @@ suite.define(() => {
       });
       await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
       await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+      if (finishing) {
+        const working = page.locator(".chat-working-indicator");
+        await working.waitFor();
+        await gateway.emitGatewayEvent("agent", {
+          sessionKey,
+          runId: "active-run",
+          stream: "lifecycle",
+          data: { phase: "finishing" },
+          seq: 3,
+          ts: Date.now(),
+        });
+        await working.waitFor({ state: "hidden" });
+      }
       const text = "Keep the budget under 600 euros";
       const places = await page.evaluateHandle((message) => {
         const seen = new Set<string>();
@@ -297,9 +315,22 @@ suite.define(() => {
       await composer.press("Enter");
       const sent = await gateway.waitForRequest("chat.send");
       expect(sent.params).not.toHaveProperty("queueMode");
-      await expectCount(page.locator(".chat-queue__item", { hasText: text }), 1);
-      expect(await places.evaluate((seen) => [...seen])).toEqual([".chat-queue__item"]);
-    }));
+      await expectCount(page.locator(place, { hasText: text }), 1);
+      if (finishing) {
+        const { idempotencyKey } = sent.params as { idempotencyKey: string };
+        await gateway.resolveDeferred("chat.send", { runId: idempotencyKey, status: "started" });
+        const reply = "Your weekend plan is ready.";
+        await gateway.emitGatewayEvent("chat", {
+          sessionKey,
+          runId: "active-run",
+          state: "final",
+          message: { role: "assistant", content: reply },
+        });
+        await page.locator(".chat-bubble").getByText(reply, { exact: true }).waitFor();
+      }
+      expect(await places.evaluate((seen) => [...seen])).toEqual([place]);
+    }),
+  );
 
   it.each([
     ["queued", true],

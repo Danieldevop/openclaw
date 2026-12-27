@@ -79,7 +79,7 @@ export async function withChatSubmitHandoff(
     options.yieldToInput && host.connected && options.isCurrent()
       ? chatOutboxOwner(host).beginSubmission(host, queued.id, {
           inline: Boolean(startsImmediately),
-          target: target.waitingForInjection ? target : undefined,
+          target,
           isCurrent: () => host.connected && options.isCurrent(),
         })
       : undefined;

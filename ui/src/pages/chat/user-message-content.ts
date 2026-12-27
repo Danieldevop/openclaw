@@ -139,6 +139,9 @@ export function buildLocalUserMessage(
         : {}),
       ...(input.runId ? { idempotencyKey: `${input.runId}:user` } : {}),
       ...(target ? { steerTargetRunId: target } : {}),
+      ...(input.displayTargetRunId === null && !input.queueMode && !waiting
+        ? { opensTurn: true }
+        : {}),
       ...(pending
         ? {
             kind: "pending-send",

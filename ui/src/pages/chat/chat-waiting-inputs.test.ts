@@ -348,15 +348,17 @@ describe("projectChatInputs", () => {
     }
   });
 
-  it("keeps a steer that opens the next turn in the transcript as the previous reply finishes", () => {
-    const steer = { queueMode: "steer", sendSubmittedAtMs: 1 } as const;
+  it.each([
+    ["an explicit steer", "steer"],
+    ["a default steer", undefined],
+  ] as const)("keeps %s that opens the next turn in the transcript", (_case, queueMode) => {
+    const steer = { queueMode, displayTargetRunId: null, sendSubmittedAtMs: 1 } as const;
     const finishing = { activeRunIds: ["previous"], runActive: true, runFinishing: true };
     const submitted = queued("next", { ...steer, sendState: "submitting" });
     const sending = queued("next", {
       ...steer,
       sendState: "sending",
       sendAttempts: 1,
-      displayTargetRunId: null,
     });
     for (const item of [submitted, sending]) {
       const { waiting, queue } = projectChatInputs({ messages: [], queue: [item], ...finishing });
@@ -367,7 +369,7 @@ describe("projectChatInputs", () => {
       text: "Text next",
       createdAt: 20,
       runId: "next",
-      queueMode: "steer",
+      queueMode,
       displayTargetRunId: null,
     });
     const source = { messages: [delivered], queue: [], ...finishing };

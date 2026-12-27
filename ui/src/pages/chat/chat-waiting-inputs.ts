@@ -1,4 +1,5 @@
 import { readSessionMessageIdentity } from "@openclaw/gateway-client/browser";
+import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import type { ChatPendingInputsPage } from "../../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import type { ChatQueueDisplayItem, ChatQueueItem } from "../../lib/chat/chat-types.ts";
 import { findChatSubmissionMessage } from "../../lib/chat/history-message-identity.ts";
@@ -44,6 +45,10 @@ function stableFilter<T>(source: readonly T[], keep: (item: T) => boolean): T[] 
   return next;
 }
 
+function opensOwnTurn(message: unknown): boolean {
+  return asNullableRecord(asNullableRecord(message)?.["__openclaw"])?.opensTurn === true;
+}
+
 type UnsavedTail = {
   runIds: readonly string[];
   openers: ReadonlySet<string>;
@@ -84,7 +89,7 @@ function readUnsavedTail(messages: readonly unknown[]): UnsavedTail {
         !steerTargetRunId(message)
       ) {
         runIds.unshift(identity.sendId);
-        if (isPendingSendMessage(message)) {
+        if (isPendingSendMessage(message) || opensOwnTurn(message)) {
           openers.add(identity.sendId);
         }
       }
@@ -110,7 +115,9 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
         !item.sendAttempts &&
         (steersRun || item.sendState === "failed")),
     );
-  const opensTurn = (item: ChatQueueItem) => item.queueMode === "steer" && !joinsActiveRun(item);
+  const opensTurn = (item: ChatQueueItem) =>
+    !joinsActiveRun(item) &&
+    (item.queueMode === "steer" || (!item.queueMode && item.displayTargetRunId === null));
   const openingRunIds = new Set(openers);
   for (const item of source.queue) {
     if (item.sendRunId && opensTurn(item)) {
@@ -171,7 +178,7 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
       runId &&
       unsaved.includes(runId) &&
       !isCurrentRun(runId) &&
-      (followUpWaits || waitsForAnotherRun(runId)),
+      (openers.has(runId) ? waitingRunIds.has(runId) : followUpWaits || waitsForAnotherRun(runId)),
     );
   };
   const queueWaits = (item: ChatQueueItem) => {
