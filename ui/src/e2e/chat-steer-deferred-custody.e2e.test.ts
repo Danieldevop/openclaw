@@ -12,6 +12,22 @@ import { expectCount, expectVisible } from "./sidebar-assertions.test-support.ts
 
 const suite = createControlUiE2eSuite({ name: "Deferred steering custody" });
 
+async function recordWaitingAnnouncements(page: Page) {
+  const announcement = page.locator(".chat-delivery-announcement[aria-live='polite']");
+  expect(await announcement.textContent()).toBe("");
+  return await announcement.evaluateHandle((node) => {
+    const additions: string[] = [];
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        additions.push(
+          ...Array.from(addedNodes, (added) => added.textContent ?? "").filter(Boolean),
+        );
+      }
+    }).observe(node, { childList: true, subtree: true });
+    return additions;
+  });
+}
+
 async function verifyCustody(page: Page) {
   const sessionKey = "agent:main:main";
   const runId = "active-run";
@@ -62,19 +78,7 @@ async function verifyCustody(page: Page) {
   await page.locator(".chat-bubble").getByText(progress, { exact: true }).waitFor();
   const correction = "This also happens outside Claude CLI";
   const bubble = page.locator(".chat-group.user", { hasText: correction });
-  const announcement = page.locator(".chat-delivery-announcement[aria-live='polite']");
-  expect(await announcement.textContent()).toBe("");
-  const announced = await announcement.evaluateHandle((node) => {
-    const additions: string[] = [];
-    new MutationObserver((records) => {
-      for (const { addedNodes } of records) {
-        additions.push(
-          ...Array.from(addedNodes, (added) => added.textContent ?? "").filter(Boolean),
-        );
-      }
-    }).observe(node, { childList: true, subtree: true });
-    return additions;
-  });
+  const announced = await recordWaitingAnnouncements(page);
   await composer.fill(correction);
   await gateway.deferNext("chat.send");
   await composer.press("Control+Enter");
@@ -268,6 +272,7 @@ suite.define(() => {
         await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
         const composer = page.locator(".agent-chat__input textarea");
         const correction = "Keep the budget under 600 euros";
+        const announced = await recordWaitingAnnouncements(page);
         await composer.fill(correction);
         await gateway.deferNext("chat.send");
         await composer.press("Control+Enter");
@@ -279,6 +284,7 @@ suite.define(() => {
         await gateway.setOnline(false);
         await waitForControlUiGatewayReconnecting(page);
         await expectCount(row, 1);
+        expect(await announced.jsonValue()).toEqual(["Waiting to send"]);
         const remove = row.getByRole("button", { name: "Remove queued message", exact: true });
         await expectBrowser(remove).toBeEnabled();
         if (outcome === "discard") {
@@ -300,6 +306,7 @@ suite.define(() => {
             idempotencyKey: (sent.params as { idempotencyKey: string }).idempotencyKey,
           });
           await expectCount(row, 1);
+          expect(await announced.jsonValue()).toEqual(["Waiting to send"]);
         }
       }),
   );

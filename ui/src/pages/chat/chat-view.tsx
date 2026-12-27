@@ -518,13 +518,24 @@ function ChatContent(input: {
   };
   const forwardWheel = (event: WheelEvent) =>
     forwardChatWheelToTranscript(event, input.props.transcript.scrollElement);
-  const waitingDeliveryKeys = createMemo(() =>
-    frame().displayQueue.flatMap((item) =>
-      !item.cancelled && (item.serverQueued || item.sendState === "sending")
-        ? [item.sendRunId ?? item.pendingRunId ?? item.id]
-        : [],
-    ),
-  );
+  const waitingAnnouncements = createMemo<{
+    announced: ReadonlySet<string>;
+    shown: readonly string[];
+  }>((previous) => {
+    const waiting = new Set(
+      frame().displayQueue.flatMap((item) =>
+        !item.cancelled && (item.serverQueued || item.sendState === "sending")
+          ? [item.sendRunId ?? item.pendingRunId ?? item.id]
+          : [],
+      ),
+    );
+    const announced = previous?.announced ?? new Set<string>();
+    const added = [...waiting].filter((key) => !announced.has(key));
+    return {
+      announced: added.length ? new Set([...announced, ...added]) : announced,
+      shown: [...(previous?.shown ?? []).filter((key) => waiting.has(key)), ...added],
+    };
+  });
   const historyFailure = (inline: boolean) => (
     <div
       class={["chat-history-error", { "chat-history-error--inline": inline }]}
@@ -751,7 +762,7 @@ function ChatContent(input: {
                         aria-atomic="false"
                         aria-relevant="additions"
                       >
-                        <For each={waitingDeliveryKeys()}>
+                        <For each={waitingAnnouncements().shown}>
                           {() => <span>{t("chat.queue.states.waitingToSend")}</span>}
                         </For>
                       </span>
