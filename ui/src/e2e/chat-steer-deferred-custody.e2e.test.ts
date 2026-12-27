@@ -239,6 +239,9 @@ suite.define(() => {
           ],
           inFlightRun: { runId, text: "Planning.", startedAt },
         });
+        await page.goto(`${suite.server.baseUrl}settings/appearance`);
+        await page.locator("[data-settings-follow-up-mode]").selectOption("queue");
+        await page.locator('[data-test-id="send-shortcut-enter"]').click();
         await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
         await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
         const composer = page.locator(".agent-chat__input textarea");
@@ -262,10 +265,11 @@ suite.define(() => {
           await expectCount(page.locator(".chat-group.user", { hasText: correction }), 0);
         }
         const sends = (await gateway.getRequests("chat.send")).length;
+        const reads = (await gateway.getRequests("sessions.messages.subscribe")).length;
         await gateway.setOnline(true);
         await waitForControlUiGatewayReady(page);
         if (outcome === "discard") {
-          await gateway.waitForRequest("chat.history", { after: 1 });
+          await gateway.waitForRequest("sessions.messages.subscribe", { after: reads });
           await expectCount(row, 0);
           expect(await gateway.getRequests("chat.send")).toHaveLength(sends);
         } else {
