@@ -62,9 +62,19 @@ async function verifyCustody(page: Page) {
   await page.locator(".chat-bubble").getByText(progress, { exact: true }).waitFor();
   const correction = "This also happens outside Claude CLI";
   const bubble = page.locator(".chat-group.user", { hasText: correction });
-  const announcement = page.locator(".chat-delivery-announcement");
+  const announcement = page.locator(".chat-delivery-announcement[aria-live='polite']");
   expect(await announcement.textContent()).toBe("");
-  const announcer = await announcement.elementHandle();
+  const announced = await announcement.evaluateHandle((node) => {
+    const additions: string[] = [];
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        additions.push(
+          ...Array.from(addedNodes, (added) => added.textContent ?? "").filter(Boolean),
+        );
+      }
+    }).observe(node, { childList: true, subtree: true });
+    return additions;
+  });
   await composer.fill(correction);
   await gateway.deferNext("chat.send");
   await composer.press("Control+Enter");
@@ -75,14 +85,7 @@ async function verifyCustody(page: Page) {
   await gateway.resolveDeferred("chat.send", { runId: pendingRunId, status: "started" });
   await expectCount(queued, 1);
   await expectCount(bubble, 0);
-  expect(
-    await announcer?.evaluate((node) => ({
-      connected: node.isConnected,
-      live: node.getAttribute("aria-live"),
-      text: node.textContent,
-      rendered: node.getClientRects().length > 0,
-    })),
-  ).toEqual({ connected: true, live: "polite", text: "Waiting to send", rendered: true });
+  expect(await announced.jsonValue()).toEqual(["Waiting to send"]);
   await gateway.setMethodResponse("chat.history", {
     ...history,
     inputReceipts: [{ runId: pendingRunId, state: "pending", queued: true }],
@@ -111,6 +114,14 @@ async function verifyCustody(page: Page) {
   await gateway.waitForRequest("chat.history", { after: reads });
   await expectCount(queued, 1);
   await expectCount(bubble, 0);
+  expect(await announced.jsonValue()).toEqual(["Waiting to send"]);
+  await composer.fill("Check the desktop app too");
+  const sends = (await gateway.getRequests("chat.send")).length;
+  await composer.press("Control+Enter");
+  const second = await gateway.waitForRequest("chat.send", { after: sends });
+  expect(second.params).toMatchObject({ queueMode: "steer" });
+  await expectCount(page.locator(".chat-queue__item"), 2);
+  await expect.poll(() => announced.jsonValue()).toEqual(["Waiting to send", "Waiting to send"]);
   await expectVisible(stop);
 }
 

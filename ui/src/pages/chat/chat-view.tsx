@@ -1,6 +1,15 @@
 import { dynamic } from "@solidjs/web";
 import type { Component } from "solid-js";
-import { createMemo, createSignal, createUniqueId, lazy, merge, Show, useContext } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  lazy,
+  merge,
+  Show,
+  useContext,
+} from "solid-js";
 import type { ControlUiSurfaceProps } from "../../../../src/plugin-sdk/control-ui.js";
 import type { ApplicationContext } from "../../app/context-types.ts";
 import { isBrowserPanelAvailable } from "../../app/panel-availability.ts";
@@ -509,6 +518,13 @@ function ChatContent(input: {
   };
   const forwardWheel = (event: WheelEvent) =>
     forwardChatWheelToTranscript(event, input.props.transcript.scrollElement);
+  const waitingDeliveryKeys = createMemo(() =>
+    frame().displayQueue.flatMap((item) =>
+      !item.cancelled && (item.serverQueued || item.sendState === "sending")
+        ? [item.sendRunId ?? item.pendingRunId ?? item.id]
+        : [],
+    ),
+  );
   const historyFailure = (inline: boolean) => (
     <div
       class={["chat-history-error", { "chat-history-error--inline": inline }]}
@@ -732,16 +748,12 @@ function ChatContent(input: {
                         class="chat-delivery-announcement sr-only"
                         role="status"
                         aria-live={input.props.announceTranscript !== false ? "polite" : "off"}
+                        aria-atomic="false"
+                        aria-relevant="additions"
                       >
-                        <Show
-                          when={frame().displayQueue.some(
-                            (item) =>
-                              !item.cancelled &&
-                              (item.serverQueued || item.sendState === "sending"),
-                          )}
-                        >
-                          <span>{t("chat.queue.states.waitingToSend")}</span>
-                        </Show>
+                        <For each={waitingDeliveryKeys()}>
+                          {() => <span>{t("chat.queue.states.waitingToSend")}</span>}
+                        </For>
                       </span>
                       <TemplateSetupComposer chat={input.props}>
                         <ChatSurface
