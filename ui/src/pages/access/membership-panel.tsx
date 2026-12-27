@@ -326,12 +326,6 @@ export function MembershipPanel(props: {
     disabled,
     busy,
     version: () => `${props.inventory.revision}:${props.inventory.digest}`,
-    sessionTitle: (key) => {
-      const row = props.host.sessions.rows.find(
-        (item) => item.key === props.host.sessions.normalizeKey(key),
-      );
-      return row?.derivedTitle || row?.displayName || row?.label;
-    },
     go: (params, options) => {
       if (!explicit()) {
         listScroll = scroller()?.scrollTop ?? 0;

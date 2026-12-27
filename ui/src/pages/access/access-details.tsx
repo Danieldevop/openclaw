@@ -54,16 +54,6 @@ export function Gone(props: { message: string }) {
   );
 }
 
-function workingOn(page: AccessModel, devices: readonly MemberDevice[]) {
-  const runs = devices.flatMap((device) => device.runs);
-  return runs.length
-    ? ((runs.length === 1 ? page.sessionTitle(runs[0]!.sessionKey) : undefined) ??
-        (runs.length === 1
-          ? roleText("taskOne")
-          : roleText("tasks", { count: String(runs.length) })))
-    : undefined;
-}
-
 export function DeviceDetail(props: { page: AccessModel; device: MemberDevice; member?: Member }) {
   const devices = () => props.member?.devices ?? props.page.ownDevices();
   const ownerDevice = () => props.page.owner() && !props.member;
@@ -104,7 +94,6 @@ export function DeviceDetail(props: { page: AccessModel; device: MemberDevice; m
               : undefined,
           ),
           row("approvedFrom", approvedFrom(props.device, devices(), ownerDevice())),
-          row("working", workingOn(props.page, [props.device])),
           ownerDevice()
             ? ([
                 roleText("runsTools"),
@@ -221,7 +210,7 @@ function ChangeRole(props: { page: AccessModel; member: Member }) {
   );
 }
 
-function KitHistory(props: { page: AccessModel; uses: MemberRecoveryUse[]; title: string }) {
+function KitUses(props: { page: AccessModel; uses: MemberRecoveryUse[] }) {
   const known = (use: MemberRecoveryUse) =>
     props.page
       .members()
@@ -240,41 +229,38 @@ function KitHistory(props: { page: AccessModel; uses: MemberRecoveryUse[]; title
     ].join(" · ");
   return (
     <Show when={props.uses.length}>
-      <Section title={props.title}>
-        <ul class="settings-group access-list">
-          <For each={props.uses.toSorted((a, b) => b.seq - a.seq)} keyed={(use) => use.seq}>
-            {(use) => (
-              <Show
-                when={known(use())}
-                fallback={
-                  <li class="settings-row access-row">
-                    <PersonGlyph name={use().memberName} />
-                    <span class="settings-row__text">
-                      <span class="settings-row__title">{person(use())}</span>
-                      <span class="settings-row__desc">{detail(use())}</span>
-                    </span>
-                  </li>
-                }
-              >
-                <AccessRow
-                  page={props.page}
-                  params={{ member: use().accountId, device: use().peerKey }}
-                  icon={<PersonGlyph name={use().memberName} />}
-                  title={person(use())}
-                  detail={detail(use())}
-                />
-              </Show>
-            )}
-          </For>
-        </ul>
-      </Section>
+      <ul class="settings-group access-list">
+        <For each={props.uses.toSorted((a, b) => b.seq - a.seq)} keyed={(use) => use.seq}>
+          {(use) => (
+            <Show
+              when={known(use())}
+              fallback={
+                <li class="settings-row access-row">
+                  <PersonGlyph name={use().memberName} />
+                  <span class="settings-row__text">
+                    <span class="settings-row__title">{person(use())}</span>
+                    <span class="settings-row__desc">{detail(use())}</span>
+                  </span>
+                </li>
+              }
+            >
+              <AccessRow
+                page={props.page}
+                params={{ member: use().accountId, device: use().peerKey }}
+                icon={<PersonGlyph name={use().memberName} />}
+                title={person(use())}
+                detail={detail(use())}
+              />
+            </Show>
+          )}
+        </For>
+      </ul>
     </Show>
   );
 }
 
 export function PersonDetail(props: { page: AccessModel; member: Member }) {
   const name = () => memberName(props.member);
-  const working = () => workingOn(props.page, props.member.devices ?? []);
   const joined = () =>
     props.member.approvedAt
       ? formatDate(props.member.approvedAt * 1000, props.page.now())
@@ -302,35 +288,34 @@ export function PersonDetail(props: { page: AccessModel; member: Member }) {
       <Section title={roleText("memberDevicesLabel", { name: name() })}>
         <DeviceRows page={props.page} member={props.member.accountId} />
       </Section>
-      <Facts
-        rows={[
-          joined() ? [roleText("joined"), joined()] : undefined,
-          working() ? [roleText("working"), working()] : undefined,
-          [roleText("kitState"), roleText(props.member.recoveryKit ? "kitSaved" : "kitNone")],
-        ]}
-      />
-      <KitHistory
-        page={props.page}
-        title={roleText("recoveryKit")}
-        uses={(props.page.inventory().recoveryUses ?? []).filter(
-          (use) => use.accountId === props.member.accountId,
-        )}
-      />
-      <Show when={props.member.recoveryKit}>
-        <ConfirmAction
+      <Show when={joined()}>{(date) => <Facts rows={[[roleText("joined"), date()]]} />}</Show>
+      <Section title={roleText("recoveryKit")}>
+        <Show
+          when={props.member.recoveryKit}
+          fallback={<p class="access-note">{roleText("kitRowNone")}</p>}
+        >
+          <ConfirmAction
+            page={props.page}
+            id={`kit-${props.member.accountId}`}
+            label={roleText("kitClear")}
+            question={roleText("kitOffQuestion")}
+            confirmLabel={roleText("kitClearConfirm")}
+            effect={roleText("kitOffEffect")}
+            onConfirm={() =>
+              props.page.apply(
+                { action: "clearMemberKit", accountId: props.member.accountId },
+                () => props.page.notify(roleText("kitOff")),
+              )
+            }
+          />
+        </Show>
+        <KitUses
           page={props.page}
-          id={`kit-${props.member.accountId}`}
-          label={roleText("kitClear")}
-          question={roleText("kitOffQuestion")}
-          confirmLabel={roleText("kitClearConfirm")}
-          effect={roleText("kitOffEffect")}
-          onConfirm={() =>
-            props.page.apply({ action: "clearMemberKit", accountId: props.member.accountId }, () =>
-              props.page.notify(roleText("kitOff")),
-            )
-          }
+          uses={(props.page.inventory().recoveryUses ?? []).filter(
+            (use) => use.accountId === props.member.accountId,
+          )}
         />
-      </Show>
+      </Section>
       <ConfirmAction
         page={props.page}
         id={`person-${props.member.accountId}`}
@@ -683,11 +668,11 @@ export function KitDetail(props: { page: AccessModel }) {
         </ul>
       </Show>
       <Show when={props.page.owner()}>
-        <KitHistory
-          page={props.page}
-          title={roleText("kitHistory")}
-          uses={props.page.inventory().recoveryUses ?? []}
-        />
+        <Show when={props.page.inventory().recoveryUses?.length}>
+          <Section title={roleText("kitHistory")}>
+            <KitUses page={props.page} uses={props.page.inventory().recoveryUses ?? []} />
+          </Section>
+        </Show>
       </Show>
     </>
   );

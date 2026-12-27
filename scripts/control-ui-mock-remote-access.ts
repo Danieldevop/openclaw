@@ -16,7 +16,7 @@ type MembershipFixture = Omit<Membership, "nodes" | "invites"> & {
   }[];
 };
 
-function installRemoteAccessMock(): void {
+export function installRemoteAccessMock(): void {
   const gateway = (window as Window & { openclawControlUiE2eGateway?: ControlUiMockGateway })
     .openclawControlUiE2eGateway;
   if (!gateway) {

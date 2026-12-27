@@ -32,7 +32,6 @@ export type AccessModel = {
   disabled: () => boolean;
   busy: () => boolean;
   version: () => string;
-  sessionTitle: (key: string) => string | undefined;
   go: (params: AccessParams, options?: { replace?: boolean }) => void;
   notify: (message: string) => void;
   run: <T>(

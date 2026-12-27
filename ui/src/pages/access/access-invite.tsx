@@ -93,23 +93,6 @@ export function InviteScreen(props: { page: AccessModel }) {
                 }}
               />
             </label>
-            <Show when={profiles().length}>
-              <label class="access-field">
-                <span>{roleText("whoIsThis")}</span>
-                <select
-                  class="settings-select"
-                  value={profileId()}
-                  onChange={(event) => setProfileId(event.currentTarget.value)}
-                >
-                  <option value="">{roleText("someoneNew")}</option>
-                  <For each={profiles()} keyed={(profile) => profile.id}>
-                    {(profile) => (
-                      <option value={profile().id}>{profile().displayName || profile().id}</option>
-                    )}
-                  </For>
-                </select>
-              </label>
-            </Show>
             <fieldset class="access-field access-roles">
               <legend>{roleText("whatCanTheyDo")}</legend>
               <div class="settings-group">
@@ -153,6 +136,23 @@ export function InviteScreen(props: { page: AccessModel }) {
                 )}
               </Show>
             </fieldset>
+            <Show when={profiles().length}>
+              <label class="access-field">
+                <span>{roleText("whoIsThis")}</span>
+                <select
+                  class="settings-select"
+                  value={profileId()}
+                  onChange={(event) => setProfileId(event.currentTarget.value)}
+                >
+                  <option value="">{roleText("someoneNew")}</option>
+                  <For each={profiles()} keyed={(profile) => profile.id}>
+                    {(profile) => (
+                      <option value={profile().id}>{profile().displayName || profile().id}</option>
+                    )}
+                  </For>
+                </select>
+              </label>
+            </Show>
             <SandboxRoleNotice roles={roles()} setup={props.page.sandboxSetup} />
             <CodeModeRoleNotice roles={roles()} />
             <Show
