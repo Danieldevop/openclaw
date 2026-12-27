@@ -26,7 +26,10 @@ export function InviteScreen(props: { page: AccessModel }) {
     const names = new Set(grantableRoles(roles()).map((entry) => entry.name));
     return roles().filter((entry) => names.has(entry.name));
   };
-  const role = () => grantable().find((entry) => entry.name === picked()) ?? grantable()[0];
+  const role = () =>
+    grantable().find((entry) => entry.name === picked()) ??
+    grantable().find((entry) => entry.defined && entry.sessions !== "none") ??
+    grantable()[0];
   const profiles = () => props.page.inventory().existingProfiles ?? [];
   const ready = () => !props.page.disabled() && Boolean(role()) && EMAIL.test(email().trim());
   const create = (confirmedAdmin: boolean) => {

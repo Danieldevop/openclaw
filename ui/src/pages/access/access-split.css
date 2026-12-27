@@ -633,6 +633,10 @@
   text-align: center;
 }
 
+.access-row:is(.access-row--preview, [aria-current="true"]) .settings-row__desc {
+  color: color-mix(in srgb, var(--muted) 80%, var(--text));
+}
+
 @container access-page (width >= 760px) {
   .access-page {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
