@@ -570,7 +570,8 @@ export function AddDevice(props: { page: AccessModel }) {
             <button
               type="button"
               class="btn"
-              disabled={props.page.disabled()}
+              disabled={props.page.disabled() || props.page.reviewing()}
+              aria-busy={props.page.reviewing() ? "true" : undefined}
               onClick={() => props.page.reviewDevice()}
             >
               {roleText("checkForDevice")}

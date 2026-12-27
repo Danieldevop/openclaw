@@ -103,7 +103,7 @@ const waiting = (role: "owner" | "member", accountId?: string) => ({
   accountId,
   expiresAtMs: Date.now() + 60_000,
 });
-const title = "Waiting for your approval";
+const title = "Waiting for you";
 
 it("shows and drops an owner's requests when people change, without polling", async () => {
   const view = await setup("owner", null);
@@ -111,10 +111,10 @@ it("shows and drops an owner's requests when people change, without polling", as
   expect(view.container.textContent).not.toContain(title);
   view.set(waiting("owner"));
   await view.changed();
-  expect(view.container.textContent).toContain("A new device wants to use your account");
+  expect(view.container.textContent).toContain("A new device of yours");
   view.set(waiting("member", "acct-river"));
   await view.changed();
-  expect(view.container.textContent).toContain("River Vale wants to use a new device");
+  expect(view.container.textContent).toContain("River Vale’s new device");
   view.set(null);
   await view.changed();
   expect(view.container.textContent).not.toContain(title);
@@ -128,7 +128,7 @@ it("checks for a member's own requests while the page is visible, even over a sl
   const view = await setup("member", null, 12_000);
   view.set(waiting("member", "acct-river"));
   await view.settle(40_000);
-  expect(view.container.textContent).toContain("A new device wants to use your account");
+  expect(view.container.textContent).toContain("A new device of yours");
   view.set(null);
   await view.settle(40_000);
   expect(view.container.textContent).not.toContain(title);
@@ -152,7 +152,7 @@ it("leaves expiry to the Gateway when this device's clock is ahead", async () =>
 it("opens the code check and looks again once it closes", async () => {
   const view = await setup("owner", waiting("owner"));
   view.set(null);
-  button(view.container, "Review request")!.click();
+  button(view.container, "Review")!.click();
   await view.settle();
   expect(view.reviewDevice).toHaveBeenCalledExactlyOnceWith("request-owner");
   expect(view.container.textContent).not.toContain(title);
@@ -199,7 +199,7 @@ it("drops an answer that belongs to an earlier connection", async () => {
 it("says so when the code check can't open", async () => {
   const view = await setup("owner", waiting("owner"));
   view.reviewDevice.mockRejectedValueOnce(new Error("offline"));
-  button(view.container, "Review request")!.click();
+  button(view.container, "Review")!.click();
   await view.settle();
   expect(view.container.textContent).toContain("The code check didn’t open");
   expect(view.container.textContent).toContain(title);
@@ -220,4 +220,28 @@ it("opens one code check however often the button is pressed", async () => {
   opened.resolve();
   await view.settle();
   expect(button(view.container, "Review request")!.disabled).toBe(false);
+});
+
+it("opens one code check however often Review is pressed, then allows another try", async () => {
+  const view = await setup("owner", waiting("owner"));
+  let fail!: (error: Error) => void;
+  view.reviewDevice.mockImplementationOnce(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  const review = () => button(view.container, "Review")!;
+  review().click();
+  review().click();
+  flush();
+  expect(review().disabled).toBe(true);
+  expect(view.reviewDevice).toHaveBeenCalledOnce();
+  fail(new Error("offline"));
+  await view.settle();
+  expect(view.container.textContent).toContain("The code check didn’t open");
+  review().click();
+  await view.settle();
+  expect(view.reviewDevice).toHaveBeenCalledTimes(2);
+  expect(view.container.textContent).not.toContain("The code check didn’t open");
 });

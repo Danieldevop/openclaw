@@ -34,8 +34,8 @@ export type AccessHost = {
   bindRequest: () => AccessRequest;
   subscribe: (listener: () => void) => () => void;
   onEvent: (event: string, listener: (payload: unknown) => void) => () => void;
-  /** Opens the code check for this waiting device only, until it closes. */
-  reviewDevice: (operationId: string) => Promise<void>;
+  /** Opens the code check for this waiting device only, or any when none is named, until it closes. */
+  reviewDevice: (operationId?: string) => Promise<void>;
   resetAccess: () => Promise<void>;
   sessions: {
     readonly rows: readonly SessionRow[];

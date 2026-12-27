@@ -160,7 +160,9 @@ export function MembershipPanel(props: {
   const [error, setError] = createSignal<PeopleError>();
   const [notice, setNotice] = createSignal("");
   const [computerDialog, setComputerDialog] = createSignal<string>();
+  const [reviewing, setReviewing] = createSignal(false);
   let active = false;
+  let opening = false;
   let disposed = false;
   let stopKit: (() => void) | undefined;
   onSettled(() => () => {
@@ -175,7 +177,7 @@ export function MembershipPanel(props: {
       : (members()[0]?.devices ?? []),
   );
   const invites = createMemo(() =>
-    props.inventory.invites.filter((invite) => invite.expiresAtMs > now()),
+    owner() ? props.inventory.invites.filter((invite) => invite.expiresAtMs > now()) : [],
   );
   const nodes = createMemo(() => nodesOf({ ...props.inventory, invites: invites() }));
   const disabled = () =>
@@ -297,6 +299,27 @@ export function MembershipPanel(props: {
       setError({ message: roleText("kitPopup"), diagnostic: "" });
     }
   };
+  const reviewDevice = async () => {
+    if (opening) {
+      return;
+    }
+    opening = true;
+    setReviewing(true);
+    setError(undefined);
+    try {
+      await props.host.reviewDevice(props.pendingDevice?.operationId);
+      await props.refresh();
+    } catch {
+      if (!disposed && !props.host.signal.aborted) {
+        setError({ message: roleText("deviceRequestFailed"), diagnostic: "" });
+      }
+    } finally {
+      opening = false;
+      if (!disposed) {
+        setReviewing(false);
+      }
+    }
+  };
   const page: AccessModel = {
     get host() {
       return props.host;
@@ -342,7 +365,8 @@ export function MembershipPanel(props: {
         done,
       }),
     getKit,
-    reviewDevice: () => void props.host.reviewDevice().then(props.refresh, props.refresh),
+    reviewing,
+    reviewDevice: () => void reviewDevice(),
     addComputer: () => setComputerDialog("new"),
     reviewComputer: setComputerDialog,
   };

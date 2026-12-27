@@ -40,6 +40,7 @@ export type AccessModel = {
   ) => Promise<T | undefined>;
   apply: (change: MembershipMutation, done?: () => void) => void;
   getKit: () => void;
+  reviewing: () => boolean;
   reviewDevice: () => void;
   addComputer: () => void;
   reviewComputer: (inviteId: string) => void;

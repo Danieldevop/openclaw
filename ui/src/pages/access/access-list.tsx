@@ -62,6 +62,7 @@ type Waiting = {
   person?: string;
   title: string;
   detail: string;
+  opening?: boolean;
   review: () => void;
 };
 
@@ -81,6 +82,7 @@ function waitingFor(page: AccessModel): Waiting[] {
       detail: roleText("codeExpires", {
         time: formatTimeMs(device.expiresAtMs, { hour: "numeric", minute: "2-digit" }),
       }),
+      opening: page.reviewing(),
       review: () => page.reviewDevice(),
     });
   }
@@ -128,7 +130,8 @@ function WaitingList(props: { page: AccessModel }) {
                     type="button"
                     class="btn primary"
                     aria-label={roleText("reviewLabel", { title: row().title })}
-                    disabled={props.page.disabled()}
+                    disabled={props.page.disabled() || row().opening}
+                    aria-busy={row().opening ? "true" : undefined}
                     onClick={() => row().review()}
                   >
                     {roleText("review")}
