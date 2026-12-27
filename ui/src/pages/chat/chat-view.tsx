@@ -728,6 +728,21 @@ function ChatContent(input: {
                       ref={[bindComposerFooter, elementRef(input.props.onFooterElementRef)]}
                       onWheel={forwardWheel}
                     >
+                      <span
+                        class="chat-delivery-announcement sr-only"
+                        role="status"
+                        aria-live={input.props.announceTranscript !== false ? "polite" : "off"}
+                      >
+                        <Show
+                          when={frame().displayQueue.some(
+                            (item) =>
+                              !item.cancelled &&
+                              (item.serverQueued || item.sendState === "sending"),
+                          )}
+                        >
+                          <span>{t("chat.queue.states.waitingToSend")}</span>
+                        </Show>
+                      </span>
                       <TemplateSetupComposer chat={input.props}>
                         <ChatSurface
                           binding={{
