@@ -190,12 +190,17 @@ export function createChatViewFrame(
       )
     : undefined;
   const pendingInputs = props.historyState ? getChatPendingInputs(props.historyState) : undefined;
+  const queuedInputs = pendingInputs ? pageOrderedQueuedInputs(pendingInputs) : [];
+  const queuedInputIds = new Set(queuedInputs.map((input) => input.id));
   const displayedPendingInputs = pendingInputs
     ? [
         ...pendingInputs.page.items.filter(
-          (input) => !input.queued && !isPendingInputDismissHidden(pendingInputs, input.id),
+          (input) =>
+            !input.queued &&
+            !queuedInputIds.has(input.id) &&
+            !isPendingInputDismissHidden(pendingInputs, input.id),
         ),
-        ...pageOrderedQueuedInputs(pendingInputs),
+        ...queuedInputs,
       ]
     : undefined;
   const historyLoadState = props.historyState
