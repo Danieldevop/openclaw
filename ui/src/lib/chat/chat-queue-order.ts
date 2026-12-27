@@ -1,4 +1,4 @@
-import type { ChatQueueItem } from "./chat-types.ts";
+import type { ChatQueueDisplayItem, ChatQueueItem } from "./chat-types.ts";
 
 type ChatQueuePosition = Pick<ChatQueueItem, "createdAt" | "orderKey">;
 
@@ -10,8 +10,9 @@ export function compareChatQueueOrder(left: ChatQueuePosition, right: ChatQueueP
   return chatQueueOrderKey(left) - chatQueueOrderKey(right);
 }
 
-export function isMovableChatQueueItem(item: ChatQueueItem): boolean {
+export function isMovableChatQueueItem(item: ChatQueueDisplayItem): boolean {
   return (
+    !item.serverQueued &&
     !item.pendingRunId &&
     !item.intent &&
     (item.sendAttempts ?? 0) === 0 &&

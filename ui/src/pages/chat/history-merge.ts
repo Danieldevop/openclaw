@@ -712,12 +712,7 @@ const userIdentities = new WeakMap<
   { userIds: Set<string>; sends: Map<string, unknown> }
 >();
 
-export function selectChatInputDisplay(
-  messages: readonly unknown[],
-  queue: readonly ChatQueueItem[],
-  inputs: ChatPendingInputsPage["items"],
-  replaceSending?: (message: unknown, input: ChatPendingInputsPage["items"][number]) => boolean,
-) {
+export function readChatUserIdentities(messages: readonly unknown[]) {
   let identities = userIdentities.get(messages);
   if (!identities) {
     identities = { userIds: new Set(), sends: new Map() };
@@ -734,7 +729,16 @@ export function selectChatInputDisplay(
     }
     userIdentities.set(messages, identities);
   }
-  const { userIds, sends } = identities;
+  return identities;
+}
+
+export function selectChatInputDisplay(
+  messages: readonly unknown[],
+  queue: readonly ChatQueueItem[],
+  inputs: ChatPendingInputsPage["items"],
+  replaceSending?: (message: unknown, input: ChatPendingInputsPage["items"][number]) => boolean,
+) {
+  const { userIds, sends } = readChatUserIdentities(messages);
   const accepted = new Set(inputs.map((input) => input.runId));
   let remaining = messages.length;
   const unseenInputs = inputs.filter((input) => {

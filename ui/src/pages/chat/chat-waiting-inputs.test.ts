@@ -59,10 +59,11 @@ describe("projectChatInputs", () => {
   );
 
   it("keeps an input visible when the Gateway lists it without a run ID", () => {
+    const input = accepted("next", { runId: undefined });
     const { pendingInputs, waiting } = projectChatInputs({
       messages: [],
       queue: [],
-      pendingInputs: [accepted("next", { runId: undefined })],
+      pendingInputs: [input],
       runId: "current",
     });
     expect(pendingInputs).toEqual([]);
@@ -70,6 +71,16 @@ describe("projectChatInputs", () => {
       { id: "pending-input:input-next", text: "Text next", settling: true },
     ]);
     expect(waiting.some(isSteerableQueuedMessage)).toBe(false);
+
+    const saved = { role: "user", content: "Text next", __openclaw: { id: input.id, seq: 4 } };
+    const read = projectChatInputs({
+      messages: [saved],
+      queue: [],
+      pendingInputs: [input],
+      runId: "current",
+    });
+    expect(read.waiting).toEqual([]);
+    expect(read.messages).toEqual([saved]);
   });
 
   it("shows a saved input without confirming it or replacing what this browser holds", () => {

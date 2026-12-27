@@ -11,7 +11,7 @@ import {
 import { shouldRenderQueuedSendInThread } from "./chat-progress.ts";
 import { isPendingSendMessage } from "./chat-thread-item-identity.ts";
 import { readPendingSendStatus } from "./chat-thread-items.ts";
-import { selectChatInputDisplay } from "./history-merge.ts";
+import { readChatUserIdentities, selectChatInputDisplay } from "./history-merge.ts";
 import { steerTargetRunId } from "./stream-causal-boundary.ts";
 
 type PendingInput = ChatPendingInputsPage["items"][number];
@@ -121,7 +121,11 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
     currentRunId
       ? runId !== currentRunId
       : activeRunIds.length > 1 || Boolean(unsaved.length && unsaved[0] !== runId);
-  const isSaved = (runId: string | undefined) => {
+  const { userIds } = readChatUserIdentities(source.messages);
+  const isSaved = ({ id, runId }: PendingInput) => {
+    if (userIds.has(id)) {
+      return true;
+    }
     const saved = runId && findChatSubmissionMessage(source.messages, runId, true);
     return Boolean(saved && (saved.id !== null || saved.sequence !== null));
   };
@@ -130,7 +134,7 @@ export function projectChatInputs(source: ChatInputProjectionSource) {
   const waitingRunIds = new Set<string>();
   let followUpWaits = false;
   for (const input of accepted.toSorted((left, right) => left.acceptedAt - right.acceptedAt)) {
-    if (input.state !== "queued" || !isRealUserInput(input.message) || isSaved(input.runId)) {
+    if (input.state !== "queued" || !isRealUserInput(input.message) || isSaved(input)) {
       continue;
     }
     if (

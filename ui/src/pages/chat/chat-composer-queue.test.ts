@@ -96,14 +96,17 @@ describe("chat composer steering queue", () => {
     expect(preview.textContent).toBe("@Alex check PR Review, not `$review-pr`, $unknown, or @Alex");
   });
 
-  it("keeps inline mentions on the server-backed queue without editing controls", () => {
+  it.each([
+    ["with", "server-run"],
+    ["without", undefined],
+  ])("keeps mentions but offers no editing on a Gateway row %s a run ID", (_case, runId) => {
     const displayQueue = buildPendingInputQueueItems([
       {
         id: "server",
         acceptedAt: 1,
         state: "queued",
         queued: true,
-        runId: "server-run",
+        runId,
         message: untimedMessage("user", "  Ask @Alex about the plan", {
           humanMentions: [{ profileId: "alex", start: 6, end: 11 }],
         }),
